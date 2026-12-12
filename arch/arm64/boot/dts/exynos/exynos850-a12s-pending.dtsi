@@ -37,8 +37,11 @@
 	 *   plataforma "nacho_s620_erd". O driver vendor real não é bcmdhd.
 	 * Os pinos sd2_* (gpf2-0..5) no exynos850-pinctrl.dtsi são a interface
 	 * SDIO do bloco HSI do SoC.
-	 * Falta no nosso 6.12: portar o driver SCSC e o nó scsc_wifibt do SoC,
-	 * além de firmware e permissões. Este node é apenas um checklist.
+	 * Portado: driver SCSC (P6 do A21S 6.1 → 6.12) e nó real
+	 *   scsc_wifibt@119C0000 na exynos850.dtsi (syscons wlbt_remap/
+	 *   boot_cfg/dbus_baaw/pbus_baaw; defconfig SCSC_* com plataforma
+	 *   "nacho_s620_erd"). Este node é apenas um checklist legado —
+	 *   o nó real é scsc_wifibt; firmware continua fora do kernel.
 	 */
 	wifi-bluetooth-pending {
 		status = "disabled";

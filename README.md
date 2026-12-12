@@ -6,7 +6,7 @@ Port do kernel Linux 6.12.x para o Samsung Galaxy A12s (SM-A127F), SoC Exynos 85
 
 - **Build:** o fluxo de compilação gera `vmlinux`, `Image.gz`, o DTB `exynos850-a12s.dtb` e os módulos. O estado anterior do projeto registrou build concluído com sucesso.
 - **Hardware:** **não testado**. Compilar não significa que os dispositivos inicializam ou funcionam no aparelho.
-- **Drivers vendor portados:** impressão digital Goodix GW36T1, vibrador DC (`dc_vibrator`/`sec_vibrator`) e modem CPIF (`s318ap`/shmem). Nenhum foi validado em hardware.
+- **Drivers vendor portados:** impressão digital Goodix GW36T1, vibrador DC (`dc_vibrator`/`sec_vibrator`), modem CPIF (`s318ap`/shmem) e Wi-Fi/BT SCSC (stack Maxwell `scsc_wifibt`, `SCSC_CORE`/`SCSC_WLAN`/`SCSC_BT`, plataforma `nacho_s620_erd`). Nenhum foi validado em hardware.
 - **Validação desta revisão:** as portagens foram verificadas apenas por compilação (`W=1` onde aplicável) e pela checagem do DTB decompilado; isto não substitui teste no aparelho.
 
 > **Segurança:** nenhum pino, endereço I2C, regulador ou compatível específico do A12s pode ser ativado sem referência cruzada de **pelo menos duas fontes independentes e verificáveis**. Onde não há driver portado e binding confirmada, o node permanece `status = "disabled"`. Um GPIO errado pode danificar o aparelho.
@@ -29,7 +29,7 @@ Port do kernel Linux 6.12.x para o Samsung Galaxy A12s (SM-A127F), SoC Exynos 85
 | Vibrador | `CONFIG_DC_VIBRATOR=y`, `CONFIG_SEC_VIBRATOR=y` (`drivers/vibrator`) | `vibrator` (`samsung,dc_vibrator`, LDO31) | Driver portado; node `okay`; hardware não testado | Testar motor COINDC, tensão e timeout |
 | Impressão digital | `CONFIG_SENSORS_GW3X=m` (`drivers/fingerprint`) | `goodix@0` em `&spi_1` | Driver portado; node `okay`; hardware não testado | Validar SPI, IRQ, reset e HAL |
 | Modem | `drivers/soc/samsung/cpif`; `CONFIG_EXYNOS_MODEM_IF`, `CONFIG_SEC_MODEM_S5000AP`, `CONFIG_LINK_DEVICE_SHMEM` | `modem-pending` (`samsung,exynos-cp`) e `cp_shmem` | Driver portado; nodes `disabled` | Tabelas IPC, firmware CP e habilitar nodes |
-| Wi-Fi/Bluetooth | SCSC vendor (não portado) | `wifi-bluetooth-pending` | Identificado (SCSC integrado ao SoC); desativado | Portar SCSC_CORE/WLAN/BT, nó `scsc_wifibt` e firmware |
+| Wi-Fi/Bluetooth | SCSC vendor portado (`drivers/net/wireless/scsc`, `drivers/misc/samsung/{scsc,scsc_bt}`, `SCSC_CORE`/`SCSC_WLAN`/`SCSC_BT`) | `scsc_wifibt` (`samsung,scsc_wifibt`) na `exynos850.dtsi` | Driver portado e compilando (CI verde); hardware não testado | Firmware em `/vendor/etc/wifi` (externo) e validação em aparelho |
 | Sensores | A96T3X6/SX9364 portados; LIS2DLC12 pendente (sensorhub) | overlays DTBO stock r00/r01 | Drivers compilam; hardware não testado | Validar grip/SAR no aparelho; firmware SHUB no /lib/firmware (da imagem stock) p/ acelerômetro; nó DT já na dtsi |
 | Câmera | GM2/SR846/GC02M1/GC5035 (framework fimc-is, não portado) | `camera-main-pending` | Identificado; desativado | Portar fimc-is/CIS e endpoints CSI |
 
@@ -51,7 +51,7 @@ A busca por `exynos850`, `s5e3830` e `exynos3830` confirmou que a árvore não p
 | Subsistema | Suporte upstream encontrado | Binding / símbolos Kconfig existentes | Decisão |
 |---|---|---|---|
 | Vibrador | `drivers/input/misc/gpio-vibra.c` (não aplicável) | `input/gpio-vibrator.yaml`; `CONFIG_INPUT_GPIO_VIBRA` | O A12s não tem GPIO de motor confirmado; migrado para o vendor `samsung,dc_vibrator` (ver abaixo) |
-| Wi-Fi/BT | Apenas drivers Broadcom genéricos e Bluetooth HCI; não há `bcmdhd`/`scsc` | `CONFIG_BT`, `CONFIG_BT_HCIUART`, `CONFIG_BT_HCIUART_BCM` | Wi-Fi/BT é SCSC integrado ao SoC; driver precisa ser portado |
+| Wi-Fi/BT | Apenas drivers Broadcom genéricos e Bluetooth HCI; não há `bcmdhd`/`scsc` | `CONFIG_BT`, `CONFIG_BT_HCIUART`, `CONFIG_BT_HCIUART_BCM` | Wi-Fi/BT é SCSC integrado ao SoC; **driver portado** (ver seção 4) |
 | Sensores | Diversos drivers IIO genéricos | `SENSORS_A96T3X6[_SUB]`, `SENSORS_SX9364[_SUB]` em `drivers/sensors/` | Grip/SAR portados e compilando; LIS2DLC12 aguarda sensorhub |
 | Câmeras | Host CSI Samsung legado e sensores I2C genéricos | `CONFIG_VIDEO_SAMSUNG_EXYNOS4_IS`, `CONFIG_VIDEO_S5P_MIPI_CSIS`, `CONFIG_VIDEO_S5K6A3`, `CONFIG_VIDEO_OV5647` | Controlador/sensores A12s são fimc-is vendor; exigem portagem |
 | Fingerprint | Nenhum driver upstream encontrado | Nenhum `CONFIG_FINGERPRINT_*` real nesta árvore | Driver Goodix GW36T1 portado (ver abaixo) |
@@ -107,7 +107,7 @@ Os kernels de referência usam Linux 4.19/5.10 e uma pilha vendor dependente de 
 | Vibrador DC | `drivers/vibrator/dc`, `drivers/vibrator/common`, `DC_VIBRATOR`/`SEC_VIBRATOR` | Média | **Portado** (ver abaixo) |
 | Fingerprint GW36T1 | `drivers/fingerprint`, `SENSORS_GW3X` | Média | **Portado** (ver abaixo) |
 | Modem `s318ap` | `drivers/soc/samsung/cpif`, `EXYNOS_MODEM_IF`, `SEC_MODEM_S5000AP`, `SHM_IPC` | Alta | **Driver portado**; nodes desativados (ver abaixo) |
-| Wi-Fi/Bluetooth | `drivers/net/wireless/scsc`, `drivers/misc/samsung/scsc`, `scsc_bt`, `SCSC_CORE`/`SCSC_WLAN`/`SCSC_BT` | Muito alta | Identificado; driver ainda não portado |
+| Wi-Fi/Bluetooth | `drivers/net/wireless/scsc`, `drivers/misc/samsung/scsc`, `scsc_bt`, `SCSC_CORE`/`SCSC_WLAN`/`SCSC_BT` | Muito alta | **Portado** (ver abaixo) |
 | Câmeras/CSI | `drivers/media/platform/exynos/camera`, `VIDEO_EXYNOS_PABLO_ISP`, `CAMERA_CIS_*` | Muito alta | Identificado; driver ainda não portado |
 
 O BT SCSC não usa o stack Bluetooth mainline (`CONFIG_BT` está desligado no vendor), e o modem usa SHMEM, não PCIe. Firmwares Wi-Fi/BT e setfiles de câmera ficam fora do kernel.
@@ -231,24 +231,17 @@ Onde buscar:
 - Binding upstream do sensor e do controlador CSI identificados.
 - Fotos da placa ou documentação pública de reparo **somente como pista**, nunca como prova única de sinal elétrico.
 
-### 4. Wi-Fi / Bluetooth
+### 4. Wi-Fi / Bluetooth — driver portado
 
-Identificado: controlador **SCSC integrado ao SoC** (`scsc_wifibt@119C0000`, `compatible = "samsung,scsc_wifibt"`, IRQs MBOX/ALIVE/CFG_REQ/WDOG e syscons `wlbt_remap`/`boot_cfg`), plataforma `nacho_s620_erd`; os pinos `sd2_*` (`gpf2-0..5`) são a interface SDIO do bloco HSI do SoC. Não é um chip SDIO discreto nem `bcmdhd`.
+Identificado e portado: controlador **SCSC integrado ao SoC** (`scsc_wifibt@119C0000`, `compatible = "samsung,scsc_wifibt"`, IRQs MBOX/ALIVE/CFG_REQ/WDOG e syscons `wlbt_remap`/`boot_cfg`/`dbus_baaw`/`pbus_baaw`), plataforma `nacho_s620_erd`; os pinos `sd2_*` (`gpf2-0..5`) são a interface SDIO do bloco HSI do SoC. Não é um chip SDIO discreto nem `bcmdhd`.
 
-Buscar (para a portagem):
+O stack vendor foi portado do commit P6 do A21S 6.1 (port já validado em 6.1) para o 6.12: `drivers/net/wireless/scsc` (WLAN/cfg80211), `drivers/misc/samsung/{scsc,scsc_bt,kic,gpio_debug}` e `include/scsc`, com as correções de API 6.1→6.12 (`kstrtobool`, `strscpy`, `class_create(THIS_MODULE, …)`, `platform_driver.remove` `void`, headers `soc/samsung`, `linux/vmalloc.h`, `bitmap_copy`). O nó `scsc_wifibt` está na `exynos850.dtsi` com os syscons exigidos pelo driver e o defconfig define `SCSC_CORE`/`SCSC_WLAN`/`SCSC_BT` com `SCSC_WLBT_CONFIG_PLATFORM="nacho_s620_erd"` e `SCSC_CORE_FW_LOCATION="/vendor/etc/wifi"`. Compila no CI (workflow `build-a12s.yml`); **não testado em hardware**.
 
-- driver (`SCSC_CORE`/`SCSC_WLAN`/`SCSC_BT`) e `compatible`;
-- nome exato do firmware Wi-Fi e Bluetooth;
-- `reset-gpios`, `irq-gpios`, wake e clock requests;
-- alimentação, reguladores e pinctrl.
+Ainda falta:
 
-Onde buscar:
-
-- DTS de placa da referência 5.10 e DTBO original: nó `scsc_wifibt`, barramento, GPIOs e `firmware-name`/`firmware-path`.
-- Kernel Android A12s aberto: driver, headers e arquitetura do chip.
-- Partições/vendor da ROM stock: firmwares, manifestos e arquivos de configuração; confira hashes/versão da build.
-- Samsung Open Source, build e modelo exatos.
-- Documentação do driver/firmware identificado, para naming e formato — sem assumir compatibilidade entre chips.
+- firmware Wi-Fi/BT em `/vendor/etc/wifi` (externo ao kernel, não localizado);
+- validação em aparelho: bind do driver, boot do CM/MX e associação;
+- `wlbtd`/`SCSC_WLBTD` e caminho de ferramentas (`SCSC_CORE_TOOL_LOCATION="/vendor/bin"`) conferidos no vendor.
 
 ### 5. Impressão digital — resolvido
 
@@ -256,7 +249,7 @@ Sensor **Goodix GW36T1** via SPI (`spi_1`, CS0, reset `gpg1-1`, IRQ `gpa0-5`, CS
 
 ### 6. Modem — driver portado, nodes desativados
 
-Chip **`s318ap`** com interface SHMEM (não PCIe). O driver CPIF foi integrado e as opções Kconfig habilitadas; os nodes DTS seguem `disabled` até haver tabelas IPC completas e firmware CP compatível para boot/teste.
+Chip **`s318ap`** com interface SHMEM (não PCIe). O driver CPIF foi integrado e as opções Kconfig habilitadas; os nodes DTS seguem `disabled` até haver tabelas IPC completas e firmware CP compatível para boot/teste. O pinctrl RF do CPIF (11 estados em `pinctrl_alive`, com `pinctrl-0` = `rffe1_clk`/`rffe1_data`/`cable_det_lb_mb`) foi copiado da fonte DTBO A12s (`a12s_eur_open_w00_r00.dts`, alvo `pinctrl@11850000`).
 
 Buscar (para ativar):
 
@@ -273,6 +266,8 @@ Onde buscar:
 - Documentação do modem/controlador identificado.
 
 Não copie nós de modem de outro aparelho Exynos 850 sem comprovar a mesma placa e revisão.
+
+> **Aviso de proveniência:** o arquivo `/home/sanehyuke/Documentos/dtbo.img` **não** é o DTBO do A12s — ele declara `compatible = "SAMSUNG", " A21S_EUR_OPEN"`, `os-type = "sensorhub/shub_nacho_a21s.bin"`, `himax,project_name = "A21S", "A217"`, não contém `gw3x`, e suas 5 revisões de hardware (0, 1, 2, 3, 6) correspondem ao conjunto `r00`–`r06` do A21S (o A12s tem apenas `r00`/`r01`). Os valores de modem dele (`cp_mailbox` `mcu,*`, `umts_cass` `iod,attrs = <0x2082>`, `cp_shmem` sem `memory-region`) são do A21S e **não foram usados**; os nodes deste tree vêm da fonte A12s `a12s_eur_open_w00_r00.dts` (que usa `num_shared_reg`/`cp_mailbox_irqs`, `attrs = <0x82>` e `memory-region`).
 
 ## Build
 
