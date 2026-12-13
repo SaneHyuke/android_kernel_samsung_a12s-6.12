@@ -22,6 +22,7 @@ obj-$(CONFIG_ROCKCHIP_IOMMU) += rockchip-iommu.o
 obj-$(CONFIG_SUN50I_IOMMU) += sun50i-iommu.o
 obj-$(CONFIG_TEGRA_IOMMU_SMMU) += tegra-smmu.o
 obj-$(CONFIG_EXYNOS_IOMMU) += exynos-iommu.o
+obj-$(CONFIG_EXYNOS_IOVMM) += exynos-iovmm-shim.o
 obj-$(CONFIG_SAMSUNG_IOMMU) += samsung-iommu.o
 samsung-iommu-y += samsung-iommu-fault.o
 obj-$(CONFIG_SAMSUNG_IOMMU_GROUP) += samsung-iommu-group.o

@@ -1,0 +1,10 @@
+config EXYNOS_PABLO_ISP
+	bool "Use Chain driver"
+	depends on VIDEO_EXYNOS_PABLO_ISP
+	default y
+	help
+	  This config abstracts driver source folder.
+
+# 6.1: 'if' inside 'choice' is rejected by modern kconfig, and only the
+# v8.20.0 chain applies to Exynos3830 (A21s) — source it directly.
+source "drivers/media/platform/exynos/camera/ischain/is-v8_20_0/Kconfig"
