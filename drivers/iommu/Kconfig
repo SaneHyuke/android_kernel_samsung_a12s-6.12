@@ -267,6 +267,14 @@ config EXYNOS_IOMMU
 
 	  If unsure, say N here.
 
+config EXYNOS_IOVMM
+	bool "Exynos IOMMU virtual memory manager (downstream)"
+	depends on EXYNOS_IOMMU
+	help
+	  Samsung downstream IO virtual memory manager API used by the
+	  Exynos 850 display and camera drivers. This is a compatibility
+	  layer over the standard IOMMU/DMA-IOMMU API.
+
 config SAMSUNG_IOMMU
 	bool "Samsung System MMU v8 support"
 	depends on ARM64 && ARCH_EXYNOS && IOMMU_SUPPORT

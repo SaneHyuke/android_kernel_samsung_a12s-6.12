@@ -105,6 +105,9 @@ obj-$(CONFIG_LEDS_SPI_BYTE)		+= leds-spi-byte.o
 # LED Userspace Drivers
 obj-$(CONFIG_LEDS_USER)			+= uleds.o
 
+# SM5714 flash/torch LED
+obj-$(CONFIG_LEDS_SM5714)		+= leds-sm5714-fled.o
+
 # Flash and Torch LED Drivers
 obj-$(CONFIG_LEDS_CLASS_FLASH)		+= flash/
 
