@@ -161,28 +161,6 @@ static struct l2cap_chan *__l2cap_get_chan_by_ident(struct l2cap_conn *conn,
 	return NULL;
 }
 
-/* Our connection request has been sent and is still outstanding */
-static bool l2cap_chan_connect_pending(struct l2cap_chan *chan)
-{
-	return chan->state == BT_CONNECT &&
-	       test_bit(CONF_CONNECT_PEND, &chan->conf_state);
-}
-
-/* Other channels may hold the same ident for a response they still have
- * to send, so only look at channels waiting for a connection response.
- */
-static struct l2cap_chan *__l2cap_get_connect_chan_by_ident(struct l2cap_conn *conn,
-							    u8 ident)
-{
-	struct l2cap_chan *c;
-
-	list_for_each_entry(c, &conn->chan_l, list) {
-		if (c->ident == ident && l2cap_chan_connect_pending(c))
-			return c;
-	}
-	return NULL;
-}
-
 static struct l2cap_chan *__l2cap_global_chan_by_addr(__le16 psm, bdaddr_t *src,
 						      u8 src_type)
 {
@@ -345,10 +323,6 @@ static int l2cap_seq_list_init(struct l2cap_seq_list *seq_list, u16 size)
 {
 	size_t alloc_size, i;
 
-	/* roundup_pow_of_two(0) is undefined */
-	if (!size)
-		return -EINVAL;
-
 	/* Allocated size is a power of 2 to map sequence numbers
 	 * (which may be up to 14 bits) in to a smaller array that is
 	 * sized for the negotiated ERTM transmit windows.
@@ -437,7 +411,7 @@ static void l2cap_chan_timeout(struct work_struct *work)
 
 	BT_DBG("chan %p state %s", chan, state_to_string(chan->state));
 
-	if (test_bit(FLAG_DEL, &chan->flags)) {
+	if (!conn || test_bit(FLAG_DEL, &chan->flags)) {
 		l2cap_chan_put(chan);
 		return;
 	}
@@ -551,10 +525,7 @@ void l2cap_chan_put(struct l2cap_chan *c)
 }
 EXPORT_SYMBOL_GPL(l2cap_chan_put);
 
-/* Initialise @chan with default values, inheriting from the parent channel
- * @pchan when it is given.
- */
-void l2cap_chan_set_defaults(struct l2cap_chan *chan, struct l2cap_chan *pchan)
+void l2cap_chan_set_defaults(struct l2cap_chan *chan)
 {
 	chan->fcs  = L2CAP_FCS_CRC16;
 	chan->max_tx = L2CAP_DEFAULT_MAX_TX;
@@ -567,31 +538,6 @@ void l2cap_chan_set_defaults(struct l2cap_chan *chan, struct l2cap_chan *pchan)
 	chan->flush_to = L2CAP_DEFAULT_FLUSH_TO;
 	chan->retrans_timeout = L2CAP_DEFAULT_RETRANS_TO;
 	chan->monitor_timeout = L2CAP_DEFAULT_MONITOR_TO;
-
-	if (pchan) {
-		BT_DBG("chan %p pchan %p", chan, pchan);
-
-		chan->chan_type = pchan->chan_type;
-		chan->imtu = pchan->imtu;
-		chan->omtu = pchan->omtu;
-		chan->mode = pchan->mode;
-		chan->fcs = pchan->fcs;
-		chan->max_tx = pchan->max_tx;
-		chan->tx_win = pchan->tx_win;
-		chan->tx_win_max = pchan->tx_win_max;
-		chan->sec_level = pchan->sec_level;
-		chan->conf_state = pchan->conf_state;
-		chan->flags = pchan->flags;
-		chan->tx_credits = pchan->tx_credits;
-		chan->rx_credits = pchan->rx_credits;
-
-		if (chan->chan_type == L2CAP_CHAN_FIXED) {
-			chan->scid = pchan->scid;
-			chan->dcid = pchan->scid;
-		}
-
-		return;
-	}
 
 	chan->conf_state = 0;
 	set_bit(CONF_NOT_COMPLETE, &chan->conf_state);
@@ -706,9 +652,7 @@ void __l2cap_chan_add(struct l2cap_conn *conn, struct l2cap_chan *chan)
 void l2cap_chan_add(struct l2cap_conn *conn, struct l2cap_chan *chan)
 {
 	mutex_lock(&conn->lock);
-	l2cap_chan_lock(chan);
 	__l2cap_chan_add(conn, chan);
-	l2cap_chan_unlock(chan);
 	mutex_unlock(&conn->lock);
 }
 
@@ -988,41 +932,26 @@ int l2cap_chan_check_security(struct l2cap_chan *chan, bool initiator)
 				 initiator);
 }
 
-static int l2cap_get_ident(struct l2cap_conn *conn)
+static u8 l2cap_get_ident(struct l2cap_conn *conn)
 {
-	u8 max;
-	int ident;
+	u8 id;
 
-	/* LE link does not support tools like l2ping so use the full range */
-	if (conn->hcon->type == LE_LINK)
-		max = 255;
 	/* Get next available identificator.
 	 *    1 - 128 are used by kernel.
 	 *  129 - 199 are reserved.
 	 *  200 - 254 are used by utilities like l2ping, etc.
 	 */
-	else
-		max = 128;
 
-	/* Allocate ident using min as last used + 1 (cyclic) */
-	ident = ida_alloc_range(&conn->tx_ida, READ_ONCE(conn->tx_ident) + 1,
-				max, GFP_ATOMIC);
-	/* Force min 1 to start over */
-	if (ident <= 0) {
-		ident = ida_alloc_range(&conn->tx_ida, 1, max, GFP_ATOMIC);
-		if (ident <= 0) {
-			/* If all idents are in use, log an error, this is
-			 * extremely unlikely to happen and would indicate a bug
-			 * in the code that idents are not being freed properly.
-			 */
-			BT_ERR("Unable to allocate ident: %d", ident);
-			return 0;
-		}
-	}
+	mutex_lock(&conn->ident_lock);
 
-	WRITE_ONCE(conn->tx_ident, ident);
+	if (++conn->tx_ident > 128)
+		conn->tx_ident = 1;
 
-	return ident;
+	id = conn->tx_ident;
+
+	mutex_unlock(&conn->ident_lock);
+
+	return id;
 }
 
 static void l2cap_send_acl(struct l2cap_conn *conn, struct sk_buff *skb,
@@ -1372,7 +1301,7 @@ static void l2cap_le_connect(struct l2cap_chan *chan)
 struct l2cap_ecred_conn_data {
 	struct {
 		struct l2cap_ecred_conn_req_hdr req;
-		__le16 scid[L2CAP_ECRED_CONN_SCID_MAX];
+		__le16 scid[5];
 	} __packed pdu;
 	struct l2cap_chan *chan;
 	struct pid *pid;
@@ -1387,7 +1316,7 @@ static void l2cap_ecred_defer_connect(struct l2cap_chan *chan, void *data)
 	if (chan == conn->chan)
 		return;
 
-	if (!test_bit(FLAG_DEFER_SETUP, &chan->flags))
+	if (!test_and_clear_bit(FLAG_DEFER_SETUP, &chan->flags))
 		return;
 
 	pid = chan->ops->get_peer_pid(chan);
@@ -1397,14 +1326,7 @@ static void l2cap_ecred_defer_connect(struct l2cap_chan *chan, void *data)
 	    chan->mode != L2CAP_MODE_EXT_FLOWCTL || chan->state != BT_CONNECT)
 		return;
 
-	if (!test_and_clear_bit(FLAG_DEFER_SETUP, &chan->flags))
-		return;
-
 	if (test_and_set_bit(FLAG_ECRED_CONN_REQ_SENT, &chan->flags))
-		return;
-
-	/* Unreachable, checked in l2cap_connect (+timer drops it if reached) */
-	if (WARN_ON_ONCE(conn->count >= ARRAY_SIZE(conn->pdu.scid)))
 		return;
 
 	l2cap_ecred_init(chan, 0);
@@ -1845,14 +1767,18 @@ static void l2cap_conn_del(struct hci_conn *hcon, int err)
 	disable_delayed_work_sync(&conn->info_timer);
 	disable_delayed_work_sync(&conn->id_addr_timer);
 
-	cancel_work_sync(&conn->pending_rx_work);
-
 	mutex_lock(&conn->lock);
 
 	kfree_skb(conn->rx_skb);
 
 	skb_queue_purge(&conn->pending_rx);
-	ida_destroy(&conn->tx_ida);
+
+	/* We can not call flush_work(&conn->pending_rx_work) here since we
+	 * might block if we are running on a worker from the same workqueue
+	 * pending_rx_work is waiting on.
+	 */
+	if (work_pending(&conn->pending_rx_work))
+		cancel_work_sync(&conn->pending_rx_work);
 
 	l2cap_unregister_all_users(conn);
 
@@ -1875,10 +1801,7 @@ static void l2cap_conn_del(struct hci_conn *hcon, int err)
 	hci_chan_del(conn->hchan);
 	conn->hchan = NULL;
 
-	spin_lock(&hcon->proto_lock);
 	hcon->l2cap_data = NULL;
-	spin_unlock(&hcon->proto_lock);
-
 	mutex_unlock(&conn->lock);
 	l2cap_conn_put(conn);
 }
@@ -3644,33 +3567,18 @@ done:
 			break;
 
 		case L2CAP_MODE_ERTM:
+			if (!test_bit(CONF_EWS_RECV, &chan->conf_state))
+				chan->remote_tx_win = rfc.txwin_size;
+			else
+				rfc.txwin_size = L2CAP_DEFAULT_TX_WINDOW;
+
+			chan->remote_max_tx = rfc.max_transmit;
+
 			size = min_t(u16, le16_to_cpu(rfc.max_pdu_size),
 				     chan->conn->mtu - L2CAP_EXT_HDR_SIZE -
 				     L2CAP_SDULEN_SIZE - L2CAP_FCS_SIZE);
 			rfc.max_pdu_size = cpu_to_le16(size);
-
-			/* The TxWindow must be within 1 to 63, otherwise
-			 * propose the default one and keep the parameters of
-			 * an earlier request. This overrides a PENDING result
-			 * from the EFS check above, so the request is no
-			 * longer pending, nor done if an earlier one was.
-			 */
-			if (!rfc.txwin_size ||
-			    rfc.txwin_size > L2CAP_DEFAULT_TX_WINDOW) {
-				result = L2CAP_CONF_UNACCEPT;
-				clear_bit(CONF_LOC_CONF_PEND, &chan->conf_state);
-				clear_bit(CONF_OUTPUT_DONE, &chan->conf_state);
-				rfc.txwin_size = L2CAP_DEFAULT_TX_WINDOW;
-				remote_efs = 0;
-			} else {
-				if (!test_bit(CONF_EWS_RECV, &chan->conf_state))
-					chan->remote_tx_win = rfc.txwin_size;
-				else
-					rfc.txwin_size = L2CAP_DEFAULT_TX_WINDOW;
-
-				chan->remote_max_tx = rfc.max_transmit;
-				chan->remote_mps = size;
-			}
+			chan->remote_mps = size;
 
 			__l2cap_set_ertm_timeouts(chan, &rfc);
 
@@ -3812,11 +3720,7 @@ static int l2cap_parse_conf_rsp(struct l2cap_chan *chan, void *rsp, int len,
 		}
 	}
 
-	/* A connected channel cannot change its mode, as the new mode would
-	 * not be initialized.
-	 */
-	if (chan->mode != rfc.mode &&
-	    (chan->mode == L2CAP_MODE_BASIC || chan->state == BT_CONNECTED))
+	if (chan->mode == L2CAP_MODE_BASIC && chan->mode != rfc.mode)
 		return -ECONNREFUSED;
 
 	chan->mode = rfc.mode;
@@ -3919,9 +3823,6 @@ static void l2cap_ecred_rsp_defer(struct l2cap_chan *chan, void *data)
 	struct l2cap_ecred_conn_rsp *rsp_flex =
 		container_of(&rsp->pdu.rsp, struct l2cap_ecred_conn_rsp, hdr);
 
-	if (chan->mode != L2CAP_MODE_EXT_FLOWCTL)
-		return;
-
 	/* Check if channel for outgoing connection or if it wasn't deferred
 	 * since in those cases it must be skipped.
 	 */
@@ -3931,10 +3832,6 @@ static void l2cap_ecred_rsp_defer(struct l2cap_chan *chan, void *data)
 
 	/* Reset ident so only one response is sent */
 	chan->ident = 0;
-
-	/* Unreachable, check in l2cap_ecred_conn_req. If reached, drop rest */
-	if (WARN_ON_ONCE(rsp->count >= ARRAY_SIZE(rsp->pdu.scid)))
-		rsp->pdu.rsp.result = cpu_to_le16(L2CAP_CR_LE_NO_MEM);
 
 	/* Include all channels pending with the same ident */
 	if (!rsp->pdu.rsp.result)
@@ -4088,43 +3985,6 @@ static inline int l2cap_command_rej(struct l2cap_conn *conn,
 	return 0;
 }
 
-/* Allocate and initialise a channel for an incoming connection.
- *
- * The channel inherits its configuration from @pchan and is linked into @conn
- * before ->new_connection() runs, so the conn list reference keeps it alive if
- * the callback exposes it (e.g. via the socket accept queue) before this
- * returns. The l2cap_chan_create() reference is taken over by the subsystem on
- * success and dropped here on failure.
- */
-static struct l2cap_chan *l2cap_new_connection(struct l2cap_conn *conn,
-					       struct l2cap_chan *pchan)
-{
-	struct l2cap_chan *chan;
-
-	chan = l2cap_chan_create();
-	if (!chan)
-		return NULL;
-
-	l2cap_chan_lock(chan);
-
-	l2cap_chan_set_defaults(chan, pchan);
-	chan->ops = pchan->ops;
-
-	__l2cap_chan_add(conn, chan);
-
-	if (pchan->ops->new_connection &&
-	    pchan->ops->new_connection(pchan, chan) < 0) {
-		l2cap_chan_del(chan, 0);
-		l2cap_chan_unlock(chan);
-		l2cap_chan_put(chan);
-		return NULL;
-	}
-
-	l2cap_chan_unlock(chan);
-
-	return chan;
-}
-
 static void l2cap_connect(struct l2cap_conn *conn, struct l2cap_cmd_hdr *cmd,
 			  u8 *data, u8 rsp_code)
 {
@@ -4171,7 +4031,7 @@ static void l2cap_connect(struct l2cap_conn *conn, struct l2cap_cmd_hdr *cmd,
 		goto response;
 	}
 
-	chan = l2cap_new_connection(conn, pchan);
+	chan = pchan->ops->new_connection(pchan);
 	if (!chan)
 		goto response;
 
@@ -4188,6 +4048,8 @@ static void l2cap_connect(struct l2cap_conn *conn, struct l2cap_cmd_hdr *cmd,
 	chan->dst_type = bdaddr_dst_type(conn->hcon);
 	chan->psm  = psm;
 	chan->dcid = scid;
+
+	__l2cap_chan_add(conn, chan);
 
 	dcid = chan->scid;
 
@@ -4294,7 +4156,7 @@ static int l2cap_connect_create_rsp(struct l2cap_conn *conn,
 		if (!chan)
 			return -EBADSLT;
 	} else {
-		chan = __l2cap_get_connect_chan_by_ident(conn, cmd->ident);
+		chan = __l2cap_get_chan_by_ident(conn, cmd->ident);
 		if (!chan)
 			return -EBADSLT;
 	}
@@ -4306,13 +4168,6 @@ static int l2cap_connect_create_rsp(struct l2cap_conn *conn,
 	err = 0;
 
 	l2cap_chan_lock(chan);
-
-	/* Only accept a response matching a connection request we sent and
-	 * that is still outstanding. A channel waiting in BT_CONNECT for
-	 * security or the feature mask has not sent one yet.
-	 */
-	if (!l2cap_chan_connect_pending(chan) || chan->ident != cmd->ident)
-		goto done;
 
 	switch (result) {
 	case L2CAP_CR_SUCCESS:
@@ -4343,7 +4198,6 @@ static int l2cap_connect_create_rsp(struct l2cap_conn *conn,
 		break;
 	}
 
-done:
 	l2cap_chan_unlock(chan);
 	l2cap_chan_put(chan);
 
@@ -4476,13 +4330,7 @@ static inline int l2cap_config_req(struct l2cap_conn *conn,
 		goto unlock;
 	}
 
-	/* A channel in BT_CONNECT2 has not passed security or userspace
-	 * accept yet. Answer the peer's request, but hold our own until
-	 * the channel reaches BT_CONFIG: the CONNECT2 -> CONFIG sites send
-	 * it. Connected channels may also need to reconfigure.
-	 */
-	if ((chan->state == BT_CONFIG || chan->state == BT_CONNECTED) &&
-	    !test_and_set_bit(CONF_REQ_SENT, &chan->conf_state)) {
+	if (!test_and_set_bit(CONF_REQ_SENT, &chan->conf_state)) {
 		u8 buf[64];
 		l2cap_send_cmd(conn, l2cap_get_ident(conn), L2CAP_CONF_REQ,
 			       l2cap_build_conf_req(chan, buf, sizeof(buf)), buf);
@@ -4529,10 +4377,6 @@ static inline int l2cap_config_rsp(struct l2cap_conn *conn,
 	chan = l2cap_get_chan_by_scid(conn, scid);
 	if (!chan)
 		return 0;
-
-	/* Connected channels may also receive reconfiguration responses. */
-	if (chan->state != BT_CONFIG && chan->state != BT_CONNECTED)
-		goto done;
 
 	switch (result) {
 	case L2CAP_CONF_SUCCESS:
@@ -4600,9 +4444,6 @@ static inline int l2cap_config_rsp(struct l2cap_conn *conn,
 
 	if (test_bit(CONF_OUTPUT_DONE, &chan->conf_state)) {
 		set_default_fcs(chan);
-
-		if (chan->state != BT_CONFIG)
-			goto done;
 
 		if (chan->mode == L2CAP_MODE_ERTM ||
 		    chan->mode == L2CAP_MODE_STREAMING)
@@ -4890,10 +4731,6 @@ static int l2cap_le_connect_rsp(struct l2cap_conn *conn,
 	if (!chan)
 		return -EBADSLT;
 
-	chan = l2cap_chan_hold_unless_zero(chan);
-	if (!chan)
-		return -EBADSLT;
-
 	err = 0;
 
 	l2cap_chan_lock(chan);
@@ -4939,37 +4776,8 @@ static int l2cap_le_connect_rsp(struct l2cap_conn *conn,
 	}
 
 	l2cap_chan_unlock(chan);
-	l2cap_chan_put(chan);
 
 	return err;
-}
-
-static void l2cap_put_ident(struct l2cap_conn *conn, u8 code, u8 id)
-{
-	int ret;
-
-	switch (code) {
-	case L2CAP_COMMAND_REJ:
-	case L2CAP_CONN_RSP:
-	case L2CAP_CONF_RSP:
-	case L2CAP_DISCONN_RSP:
-	case L2CAP_ECHO_RSP:
-	case L2CAP_INFO_RSP:
-	case L2CAP_CONN_PARAM_UPDATE_RSP:
-	case L2CAP_LE_CONN_RSP:
-	case L2CAP_ECRED_CONN_RSP:
-	case L2CAP_ECRED_RECONF_RSP:
-		/* The remote may send bogus ids that would make ida_free
-		 * generate warnings, so only free ids that are actually
-		 * allocated: probing the exact id returns -ENOSPC when it
-		 * is in use, otherwise the probe allocated it and freeing
-		 * is safe either way.  Only on -ENOMEM is the id known to
-		 * be unallocated and the free must be skipped.
-		 */
-		ret = ida_alloc_range(&conn->tx_ida, id, id, GFP_ATOMIC);
-		if (ret >= 0 || ret == -ENOSPC)
-			ida_free(&conn->tx_ida, id);
-	}
 }
 
 static inline int l2cap_bredr_sig_cmd(struct l2cap_conn *conn,
@@ -4977,8 +4785,6 @@ static inline int l2cap_bredr_sig_cmd(struct l2cap_conn *conn,
 				      u8 *data)
 {
 	int err = 0;
-
-	l2cap_put_ident(conn, cmd->code, cmd->ident);
 
 	switch (cmd->code) {
 	case L2CAP_COMMAND_REJ:
@@ -5113,13 +4919,11 @@ static int l2cap_le_connect_req(struct l2cap_conn *conn,
 		goto response_unlock;
 	}
 
-	chan = l2cap_new_connection(conn, pchan);
+	chan = pchan->ops->new_connection(pchan);
 	if (!chan) {
 		result = L2CAP_CR_LE_NO_MEM;
 		goto response_unlock;
 	}
-
-	l2cap_chan_lock(chan);
 
 	bacpy(&chan->src, &conn->hcon->src);
 	bacpy(&chan->dst, &conn->hcon->dst);
@@ -5130,6 +4934,8 @@ static int l2cap_le_connect_req(struct l2cap_conn *conn,
 	chan->omtu = mtu;
 	chan->remote_mps = mps;
 
+	__l2cap_chan_add(conn, chan);
+
 	l2cap_le_flowctl_init(chan, __le16_to_cpu(req->credits));
 
 	dcid = chan->scid;
@@ -5138,7 +4944,6 @@ static int l2cap_le_connect_req(struct l2cap_conn *conn,
 	__set_chan_timer(chan, chan->ops->get_sndtimeo(chan));
 
 	chan->ident = cmd->ident;
-	chan->mode = L2CAP_MODE_LE_FLOWCTL;
 
 	if (test_bit(FLAG_DEFER_SETUP, &chan->flags)) {
 		l2cap_state_change(chan, BT_CONNECT2);
@@ -5153,8 +4958,6 @@ static int l2cap_le_connect_req(struct l2cap_conn *conn,
 		l2cap_chan_ready(chan);
 		result = L2CAP_CR_LE_SUCCESS;
 	}
-
-	l2cap_chan_unlock(chan);
 
 response_unlock:
 	l2cap_chan_unlock(pchan);
@@ -5340,13 +5143,11 @@ static inline int l2cap_ecred_conn_req(struct l2cap_conn *conn,
 			continue;
 		}
 
-		chan = l2cap_new_connection(conn, pchan);
+		chan = pchan->ops->new_connection(pchan);
 		if (!chan) {
 			result = L2CAP_CR_LE_NO_MEM;
 			continue;
 		}
-
-		l2cap_chan_lock(chan);
 
 		bacpy(&chan->src, &conn->hcon->src);
 		bacpy(&chan->dst, &conn->hcon->dst);
@@ -5356,6 +5157,8 @@ static inline int l2cap_ecred_conn_req(struct l2cap_conn *conn,
 		chan->dcid = scid;
 		chan->omtu = mtu;
 		chan->remote_mps = mps;
+
+		__l2cap_chan_add(conn, chan);
 
 		l2cap_ecred_init(chan, __le16_to_cpu(req->credits));
 
@@ -5380,8 +5183,6 @@ static inline int l2cap_ecred_conn_req(struct l2cap_conn *conn,
 		} else {
 			l2cap_chan_ready(chan);
 		}
-
-		l2cap_chan_unlock(chan);
 	}
 
 unlock:
@@ -5433,14 +5234,12 @@ static inline int l2cap_ecred_conn_rsp(struct l2cap_conn *conn,
 		    chan->state == BT_CONNECTED)
 			continue;
 
-		l2cap_chan_hold(chan);
 		l2cap_chan_lock(chan);
 
 		/* Check that there is a dcid for each pending channel */
 		if (cmd_len < sizeof(dcid)) {
 			l2cap_chan_del(chan, ECONNREFUSED);
 			l2cap_chan_unlock(chan);
-			l2cap_chan_put(chan);
 			continue;
 		}
 
@@ -5479,8 +5278,6 @@ static inline int l2cap_ecred_conn_rsp(struct l2cap_conn *conn,
 				__set_chan_timer(orig, 0);
 				l2cap_chan_unlock(orig);
 			}
-
-			l2cap_chan_put(chan);
 			continue;
 		}
 
@@ -5526,7 +5323,6 @@ static inline int l2cap_ecred_conn_rsp(struct l2cap_conn *conn,
 		}
 
 		l2cap_chan_unlock(chan);
-		l2cap_chan_put(chan);
 	}
 
 	return err;
@@ -5702,8 +5498,6 @@ static inline int l2cap_le_sig_cmd(struct l2cap_conn *conn,
 				   u8 *data)
 {
 	int err = 0;
-
-	l2cap_put_ident(conn, cmd->code, cmd->ident);
 
 	switch (cmd->code) {
 	case L2CAP_COMMAND_REJ:
@@ -6774,16 +6568,8 @@ static int l2cap_stream_rx(struct l2cap_chan *chan, struct l2cap_ctrl *control,
 static int l2cap_data_rcv(struct l2cap_chan *chan, struct sk_buff *skb)
 {
 	struct l2cap_ctrl *control = &bt_cb(skb)->l2cap;
-	u16 len, min_len;
+	u16 len;
 	u8 event;
-
-	min_len = test_bit(FLAG_EXT_CTRL, &chan->flags) ?
-		  L2CAP_EXT_CTRL_SIZE : L2CAP_ENH_CTRL_SIZE;
-	if (chan->fcs == L2CAP_FCS_CRC16)
-		min_len += L2CAP_FCS_SIZE;
-
-	if (skb->len < min_len)
-		goto drop;
 
 	__unpack_control(chan, skb);
 
@@ -6877,7 +6663,6 @@ static void l2cap_chan_le_send_credits(struct l2cap_chan *chan)
 	struct l2cap_conn *conn = chan->conn;
 	struct l2cap_le_credits pkt;
 	u16 return_credits = l2cap_le_rx_credits(chan);
-	int ident;
 
 	if (chan->mode != L2CAP_MODE_LE_FLOWCTL &&
 	    chan->mode != L2CAP_MODE_EXT_FLOWCTL)
@@ -6895,18 +6680,9 @@ static void l2cap_chan_le_send_credits(struct l2cap_chan *chan)
 	pkt.cid     = cpu_to_le16(chan->scid);
 	pkt.credits = cpu_to_le16(return_credits);
 
-	ident = l2cap_get_ident(conn);
+	chan->ident = l2cap_get_ident(conn);
 
-	l2cap_send_cmd(conn, ident, L2CAP_LE_CREDITS, sizeof(pkt), &pkt);
-
-	/* L2CAP_LE_CREDITS has no response so the ident is never released by
-	 * l2cap_put_ident() - release it right away, otherwise the tx_ida
-	 * range is exhausted after 254 packets and from then on credits are
-	 * sent with the invalid ident 0, which some remote stacks ignore,
-	 * stalling the channel.
-	 */
-	if (ident > 0)
-		ida_free(&conn->tx_ida, ident);
+	l2cap_send_cmd(conn, chan->ident, L2CAP_LE_CREDITS, sizeof(pkt), &pkt);
 }
 
 void l2cap_chan_rx_avail(struct l2cap_chan *chan, ssize_t rx_avail)
@@ -7205,11 +6981,6 @@ static void l2cap_recv_frame(struct l2cap_conn *conn, struct sk_buff *skb)
 		break;
 
 	case L2CAP_CID_CONN_LESS:
-		if (skb->len < L2CAP_PSMLEN_SIZE) {
-			kfree_skb(skb);
-			break;
-		}
-
 		psm = get_unaligned((__le16 *) skb->data);
 		skb_pull(skb, L2CAP_PSMLEN_SIZE);
 		l2cap_conless_channel(conn, psm, skb);
@@ -7260,6 +7031,8 @@ static struct l2cap_conn *l2cap_conn_add(struct hci_conn *hcon)
 	}
 
 	kref_init(&conn->ref);
+	hcon->l2cap_data = conn;
+	conn->hcon = hci_conn_get(hcon);
 	conn->hchan = hchan;
 
 	BT_DBG("hcon %p conn %p hchan %p", hcon, conn, hchan);
@@ -7274,24 +7047,19 @@ static struct l2cap_conn *l2cap_conn_add(struct hci_conn *hcon)
 	     hci_dev_test_flag(hcon->hdev, HCI_FORCE_BREDR_SMP)))
 		conn->local_fixed_chan |= L2CAP_FC_SMP_BREDR;
 
+	mutex_init(&conn->ident_lock);
 	mutex_init(&conn->lock);
 
 	INIT_LIST_HEAD(&conn->chan_l);
 	INIT_LIST_HEAD(&conn->users);
 
 	INIT_DELAYED_WORK(&conn->info_timer, l2cap_info_timeout);
-	ida_init(&conn->tx_ida);
 
 	skb_queue_head_init(&conn->pending_rx);
 	INIT_WORK(&conn->pending_rx_work, process_pending_rx);
 	INIT_DELAYED_WORK(&conn->id_addr_timer, l2cap_conn_update_id_addr);
 
 	conn->disc_reason = HCI_ERROR_REMOTE_USER_TERM;
-
-	spin_lock(&hcon->proto_lock);
-	conn->hcon = hci_conn_get(hcon);
-	hcon->l2cap_data = conn;
-	spin_unlock(&hcon->proto_lock);
 
 	return conn;
 }
@@ -7454,9 +7222,6 @@ int l2cap_chan_connect(struct l2cap_chan *chan, __le16 psm, u16 cid,
 		goto done;
 	}
 
-	mutex_lock(&conn->lock);
-	l2cap_chan_lock(chan);
-
 	if (chan->mode == L2CAP_MODE_EXT_FLOWCTL) {
 		struct l2cap_chan_data data;
 
@@ -7464,19 +7229,18 @@ int l2cap_chan_connect(struct l2cap_chan *chan, __le16 psm, u16 cid,
 		data.pid = chan->ops->get_peer_pid(chan);
 		data.count = 1;
 
-		__l2cap_chan_list(conn, l2cap_chan_by_pid, &data);
-
-		/* Leave room for non-deferred channel that ends the group. */
-		if (test_bit(FLAG_DEFER_SETUP, &chan->flags))
-			data.count += 1;
+		l2cap_chan_list(conn, l2cap_chan_by_pid, &data);
 
 		/* Check if there isn't too many channels being connected */
 		if (data.count > L2CAP_ECRED_CONN_SCID_MAX) {
 			hci_conn_drop(hcon);
 			err = -EPROTO;
-			goto chan_unlock;
+			goto done;
 		}
 	}
+
+	mutex_lock(&conn->lock);
+	l2cap_chan_lock(chan);
 
 	if ((cid && __l2cap_get_chan_by_dcid(conn, cid)) || chan->conn ||
 	    test_bit(FLAG_DEL, &chan->flags)) {
@@ -7653,8 +7417,6 @@ static void l2cap_connect_cfm(struct hci_conn *hcon, u8 status)
 	 * we left off, because the list lock would prevent calling the
 	 * potentially sleeping l2cap_chan_lock() function.
 	 */
-	mutex_lock(&conn->lock);
-
 	pchan = l2cap_global_fixed_chan(NULL, hcon);
 	while (pchan) {
 		struct l2cap_chan *chan, *next;
@@ -7664,12 +7426,14 @@ static void l2cap_connect_cfm(struct hci_conn *hcon, u8 status)
 			goto next;
 
 		l2cap_chan_lock(pchan);
-		chan = l2cap_new_connection(conn, pchan);
+		chan = pchan->ops->new_connection(pchan);
 		if (chan) {
 			bacpy(&chan->src, &hcon->src);
 			bacpy(&chan->dst, &hcon->dst);
 			chan->src_type = bdaddr_src_type(hcon);
 			chan->dst_type = dst_type;
+
+			__l2cap_chan_add(conn, chan);
 		}
 
 		l2cap_chan_unlock(pchan);
@@ -7679,25 +7443,18 @@ next:
 		pchan = next;
 	}
 
-	mutex_unlock(&conn->lock);
-
 	l2cap_conn_ready(conn);
 }
 
 int l2cap_disconn_ind(struct hci_conn *hcon)
 {
-	struct l2cap_conn *conn;
-	int ret = HCI_ERROR_REMOTE_USER_TERM;
+	struct l2cap_conn *conn = hcon->l2cap_data;
 
 	BT_DBG("hcon %p", hcon);
 
-	spin_lock(&hcon->proto_lock);
-	conn = hcon->l2cap_data;
-	if (conn)
-		ret = conn->disc_reason;
-	spin_unlock(&hcon->proto_lock);
-
-	return ret;
+	if (!conn)
+		return HCI_ERROR_REMOTE_USER_TERM;
+	return conn->disc_reason;
 }
 
 static void l2cap_disconn_cfm(struct hci_conn *hcon, u8 reason)

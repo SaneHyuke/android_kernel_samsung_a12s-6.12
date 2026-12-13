@@ -8,6 +8,7 @@
 #include <linux/types.h>
 #include <linux/xarray.h>
 #include <net/netmem.h>
+#include <linux/android_kabi.h>
 
 #define PP_FLAG_DMA_MAP		BIT(0) /* Should page_pool do the DMA
 					* map/unmap
@@ -156,11 +157,8 @@ struct page_pool_stats {
  */
 #define PAGE_POOL_FRAG_GROUP_ALIGN	(4 * sizeof(long))
 
-struct memory_provider_ops;
-
 struct pp_memory_provider_params {
 	void *mp_priv;
-	const struct memory_provider_ops *mp_ops;
 };
 
 struct page_pool {
@@ -223,7 +221,6 @@ struct page_pool {
 	struct ptr_ring ring;
 
 	void *mp_priv;
-	const struct memory_provider_ops *mp_ops;
 
 	struct xarray dma_mapped;
 
@@ -250,6 +247,7 @@ struct page_pool {
 		u32 napi_id;
 		u32 id;
 	} user;
+	ANDROID_KABI_RESERVE(1);
 };
 
 struct page *page_pool_alloc_pages(struct page_pool *pool, gfp_t gfp);

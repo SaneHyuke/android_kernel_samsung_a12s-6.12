@@ -6,12 +6,9 @@
 #define DEFINE_DROP_REASON(FN, FNe)	\
 	FN(NOT_SPECIFIED)		\
 	FN(NO_SOCKET)			\
-	FN(SOCKET_CLOSE)		\
-	FN(SOCKET_FILTER)		\
-	FN(SOCKET_RCVBUFF)		\
-	FN(UNIX_SKIP_OOB)		\
 	FN(PKT_TOO_SMALL)		\
 	FN(TCP_CSUM)			\
+	FN(SOCKET_FILTER)		\
 	FN(UDP_CSUM)			\
 	FN(NETFILTER_DROP)		\
 	FN(OTHERHOST)			\
@@ -21,6 +18,7 @@
 	FN(UNICAST_IN_L2_MULTICAST)	\
 	FN(XFRM_POLICY)			\
 	FN(IP_NOPROTO)			\
+	FN(SOCKET_RCVBUFF)		\
 	FN(PROTO_MEM)			\
 	FN(TCP_AUTH_HDR)		\
 	FN(TCP_MD5NOTFOUND)		\
@@ -98,14 +96,6 @@
 	FN(PACKET_SOCK_ERROR)		\
 	FN(TC_CHAIN_NOTFOUND)		\
 	FN(TC_RECLASSIFY_LOOP)		\
-	FN(VXLAN_INVALID_HDR)		\
-	FN(VXLAN_VNI_NOT_FOUND)		\
-	FN(MAC_INVALID_SOURCE)		\
-	FN(VXLAN_ENTRY_EXISTS)		\
-	FN(NO_TX_TARGET)		\
-	FN(IP_TUNNEL_ECN)		\
-	FN(TUNNEL_TXINFO)		\
-	FN(LOCAL_MAC)			\
 	FNe(MAX)
 
 /**
@@ -130,21 +120,12 @@ enum skb_drop_reason {
 	 * 3) no valid child socket during 3WHS process
 	 */
 	SKB_DROP_REASON_NO_SOCKET,
-	/** @SKB_DROP_REASON_SOCKET_CLOSE: socket is close()d */
-	SKB_DROP_REASON_SOCKET_CLOSE,
-	/** @SKB_DROP_REASON_SOCKET_FILTER: dropped by socket filter */
-	SKB_DROP_REASON_SOCKET_FILTER,
-	/** @SKB_DROP_REASON_SOCKET_RCVBUFF: socket receive buff is full */
-	SKB_DROP_REASON_SOCKET_RCVBUFF,
-	/**
-	 * @SKB_DROP_REASON_UNIX_SKIP_OOB: Out-Of-Band data is skipped by
-	 * recv() without MSG_OOB so dropped.
-	 */
-	SKB_DROP_REASON_UNIX_SKIP_OOB,
 	/** @SKB_DROP_REASON_PKT_TOO_SMALL: packet size is too small */
 	SKB_DROP_REASON_PKT_TOO_SMALL,
 	/** @SKB_DROP_REASON_TCP_CSUM: TCP checksum error */
 	SKB_DROP_REASON_TCP_CSUM,
+	/** @SKB_DROP_REASON_SOCKET_FILTER: dropped by socket filter */
+	SKB_DROP_REASON_SOCKET_FILTER,
 	/** @SKB_DROP_REASON_UDP_CSUM: UDP checksum error */
 	SKB_DROP_REASON_UDP_CSUM,
 	/** @SKB_DROP_REASON_NETFILTER_DROP: dropped by netfilter */
@@ -175,6 +156,8 @@ enum skb_drop_reason {
 	SKB_DROP_REASON_XFRM_POLICY,
 	/** @SKB_DROP_REASON_IP_NOPROTO: no support for IP protocol */
 	SKB_DROP_REASON_IP_NOPROTO,
+	/** @SKB_DROP_REASON_SOCKET_RCVBUFF: socket receive buff is full */
+	SKB_DROP_REASON_SOCKET_RCVBUFF,
 	/**
 	 * @SKB_DROP_REASON_PROTO_MEM: proto memory limitation, such as
 	 * udp packet drop out of udp_memory_allocated.
@@ -456,38 +439,6 @@ enum skb_drop_reason {
 	 * iterations.
 	 */
 	SKB_DROP_REASON_TC_RECLASSIFY_LOOP,
-	/**
-	 * @SKB_DROP_REASON_VXLAN_INVALID_HDR: VXLAN header is invalid. E.g.:
-	 * 1) reserved fields are not zero
-	 * 2) "I" flag is not set
-	 */
-	SKB_DROP_REASON_VXLAN_INVALID_HDR,
-	/** @SKB_DROP_REASON_VXLAN_VNI_NOT_FOUND: no VXLAN device found for VNI */
-	SKB_DROP_REASON_VXLAN_VNI_NOT_FOUND,
-	/** @SKB_DROP_REASON_MAC_INVALID_SOURCE: source mac is invalid */
-	SKB_DROP_REASON_MAC_INVALID_SOURCE,
-	/**
-	 * @SKB_DROP_REASON_VXLAN_ENTRY_EXISTS: trying to migrate a static
-	 * entry or an entry pointing to a nexthop.
-	 */
-	SKB_DROP_REASON_VXLAN_ENTRY_EXISTS,
-	/** @SKB_DROP_REASON_NO_TX_TARGET: no target found for xmit */
-	SKB_DROP_REASON_NO_TX_TARGET,
-	/**
-	 * @SKB_DROP_REASON_IP_TUNNEL_ECN: skb is dropped according to
-	 * RFC 6040 4.2, see __INET_ECN_decapsulate() for detail.
-	 */
-	SKB_DROP_REASON_IP_TUNNEL_ECN,
-	/**
-	 * @SKB_DROP_REASON_TUNNEL_TXINFO: packet without necessary metadata
-	 * reached a device which is in "external" mode.
-	 */
-	SKB_DROP_REASON_TUNNEL_TXINFO,
-	/**
-	 * @SKB_DROP_REASON_LOCAL_MAC: the source MAC address is equal to
-	 * the MAC address of the local netdev.
-	 */
-	SKB_DROP_REASON_LOCAL_MAC,
 	/**
 	 * @SKB_DROP_REASON_MAX: the maximum of core drop reasons, which
 	 * shouldn't be used as a real 'reason' - only for tracing code gen

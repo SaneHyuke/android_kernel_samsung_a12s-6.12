@@ -13,6 +13,7 @@
 #include <linux/pm_wakeirq.h>
 #include <linux/rculist.h>
 #include <trace/events/rpm.h>
+#include <trace/hooks/dtask.h>
 
 #include "../base.h"
 #include "power.h"
@@ -452,8 +453,16 @@ static int rpm_callback(int (*cb)(struct device *), struct device *dev)
 		retval = __rpm_callback(cb, dev);
 	}
 
-	dev->power.runtime_error = retval;
-	return retval != -EACCES ? retval : -EIO;
+	/*
+	 * Since -EACCES means that runtime PM is disabled for the given device,
+	 * it should not be returned by runtime PM callbacks.  If it is returned
+	 * nevertheless, assume it to be a transient error and convert it to
+	 * -EAGAIN.
+	 */
+	if (retval == -EACCES)
+		retval = -EAGAIN;
+
+	return retval;
 }
 
 /**
@@ -646,7 +655,9 @@ static int rpm_suspend(struct device *dev, int rpmflags)
 
 			spin_unlock_irq(&dev->power.lock);
 
+			trace_android_vh_rpm_suspend_wait_start(dev);
 			schedule();
+			trace_android_vh_rpm_suspend_wait_finish(dev);
 
 			spin_lock_irq(&dev->power.lock);
 		}
@@ -729,21 +740,21 @@ static int rpm_suspend(struct device *dev, int rpmflags)
 	dev->power.deferred_resume = false;
 	wake_up_all(&dev->power.wait_queue);
 
-	if (retval == -EAGAIN || retval == -EBUSY) {
-		dev->power.runtime_error = 0;
+	if (retval != -EAGAIN && retval != -EBUSY)
+		dev->power.runtime_error = retval;
 
-		/*
-		 * If the callback routine failed an autosuspend, and
-		 * if the last_busy time has been updated so that there
-		 * is a new autosuspend expiration time, automatically
-		 * reschedule another autosuspend.
-		 */
-		if ((rpmflags & RPM_AUTO) &&
-		    pm_runtime_autosuspend_expiration(dev) != 0)
-			goto repeat;
-	} else {
-		pm_runtime_cancel_pending(dev);
-	}
+	/*
+	 * On transient errors, if the callback routine failed an autosuspend,
+	 * and if the last_busy time has been updated so that there is a new
+	 * autosuspend expiration time, automatically reschedule another
+	 * autosuspend.
+	 */
+	if (!dev->power.runtime_error && (rpmflags & RPM_AUTO) &&
+	    pm_runtime_autosuspend_expiration(dev) != 0)
+		goto repeat;
+
+	pm_runtime_cancel_pending(dev);
+
 	goto out;
 }
 
@@ -835,7 +846,9 @@ static int rpm_resume(struct device *dev, int rpmflags)
 
 			spin_unlock_irq(&dev->power.lock);
 
+			trace_android_vh_rpm_resume_wait_start(dev);
 			schedule();
+			trace_android_vh_rpm_resume_wait_finish(dev);
 
 			spin_lock_irq(&dev->power.lock);
 		}

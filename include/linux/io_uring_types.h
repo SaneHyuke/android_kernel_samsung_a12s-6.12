@@ -6,6 +6,7 @@
 #include <linux/task_work.h>
 #include <linux/bitmap.h>
 #include <linux/llist.h>
+#include <linux/android_kabi.h>
 #include <uapi/linux/io_uring.h>
 
 enum {
@@ -337,6 +338,7 @@ struct io_ring_ctx {
 		atomic_t		cq_wait_nr;
 		atomic_t		cq_timeouts;
 		struct wait_queue_head	cq_wait;
+		ANDROID_KABI_IGNORE(8, struct llist_head	retry_llist);
 	} ____cacheline_aligned_in_smp;
 
 	/* timeouts */
@@ -348,6 +350,15 @@ struct io_ring_ctx {
 	} ____cacheline_aligned_in_smp;
 
 	spinlock_t		completion_lock;
+
+	/*
+	 * ANDROID
+	 * The io_buffers_comp variable was removed in 6.12.81, but needs to remain to keep the ABI
+	 * "stable"
+	 * DO NOT TOUCH OR USE!
+	 * See Bug 512370883 for more details if you are curious.
+	 */
+	struct list_head	io_buffers_comp;
 
 	struct list_head	cq_overflow_list;
 	struct io_hash_table	cancel_table;
@@ -367,6 +378,15 @@ struct io_ring_ctx {
 
 	unsigned int		file_alloc_start;
 	unsigned int		file_alloc_end;
+
+	/*
+	 * ANDROID
+	 * The io_buffers_cache variable was removed in 6.12.81, but needs to remain to keep
+	 * the ABI "stable"
+	 * DO NOT TOUCH OR USE!
+	 * See Bug 512370883 for more details if you are curious.
+	 */
+	struct list_head	io_buffers_cache;
 
 	/* Keep this last, we don't need it for the fast path */
 	struct wait_queue_head		poll_wq;
@@ -407,6 +427,9 @@ struct io_ring_ctx {
 	struct rcu_head			poll_wq_rcu;
 	atomic_t			poll_wq_rcu_pending;
 	struct list_head		defer_list;
+
+	struct io_alloc_cache		msg_cache;
+	spinlock_t			msg_lock;
 
 #ifdef CONFIG_NET_RX_BUSY_POLL
 	struct list_head	napi_list;	/* track busy poll napi_id */
@@ -635,6 +658,15 @@ struct io_kiocb {
 
 		/* stores selected buf, valid IFF REQ_F_BUFFER_SELECTED is set */
 		struct io_buffer	*kbuf;
+
+		/*
+		 * ANDROID
+		 * This buf_list variable was removed in 6.12.81, but needs to remain to keep
+		 * gendwarfsyms from crashing.
+		 * DO NOT TOUCH OR USE!
+		 * See Bug 512370883 for more details if you are curious.
+		 */
+		struct io_buffer_list   *buf_list;
 	};
 
 	union {
@@ -675,6 +707,8 @@ struct io_kiocb {
 		u64			extra2;
 	} big_cqe;
 };
+
+ANDROID_KABI_TYPE_STRING("s#io_kiocb", "structure_type io_kiocb { member union_type { member pointer_type { s#file } file data_member_location(0) , member s#io_cmd_data cmd data_member_location(0) } byte_size(64) data_member_location(0) , member t#u8 opcode data_member_location(64) , member t#u8 iopoll_completed data_member_location(65) , member t#u16 buf_index data_member_location(66) , member base_type unsigned int byte_size(4) encoding(7) nr_tw data_member_location(68) , member t#io_req_flags_t flags data_member_location(72) , member s#io_cqe cqe data_member_location(80) , member pointer_type { s#io_ring_ctx } ctx data_member_location(96) , member pointer_type { s#task_struct } task data_member_location(104) , member union_type { member pointer_type { s#io_mapped_ubuf } imu data_member_location(0) , member pointer_type { s#io_buffer } kbuf data_member_location(0) , member pointer_type { s#io_buffer_list } buf_list data_member_location(0) } byte_size(8) data_member_location(112) , member union_type { member s#io_wq_work_node comp_list data_member_location(0) , member t#__poll_t apoll_events data_member_location(0) } byte_size(8) data_member_location(120) , member pointer_type { s#io_rsrc_node } rsrc_node data_member_location(128) , member t#atomic_t refs data_member_location(136) , member t#bool cancel_seq_set data_member_location(140) , member s#io_task_work io_task_work data_member_location(144) , member s#hlist_node hash_node data_member_location(160) , member pointer_type { s#async_poll } apoll data_member_location(176) , member pointer_type { base_type void } async_data data_member_location(184) , member t#atomic_t poll_refs data_member_location(192) , member pointer_type { s#io_kiocb } link data_member_location(200) , member pointer_type { const_type { s#cred } } creds data_member_location(208) , member s#io_wq_work work data_member_location(216) , member structure_type { member t#u64 extra1 data_member_location(0) , member t#u64 extra2 data_member_location(8) } byte_size(16) big_cqe data_member_location(232) } byte_size(248)");
 
 struct io_overflow_cqe {
 	struct list_head list;
