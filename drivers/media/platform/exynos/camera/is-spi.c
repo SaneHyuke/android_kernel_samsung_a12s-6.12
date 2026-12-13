@@ -17,6 +17,7 @@
 #include <linux/module.h>
 #include <linux/spi/spi.h>
 #include <linux/gpio.h>
+#include <linux/pinctrl/consumer.h>
 
 #include "is-config.h"
 #include "is-core.h"

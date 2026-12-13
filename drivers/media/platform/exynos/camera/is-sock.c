@@ -535,7 +535,7 @@ int is_tuning_on_open(struct is_sock_con *con)
 	unsigned int cur_con_idx;
 	int ret;
 
-	itc = vzalloc(sizeof(*itc));
+	itc = kzalloc(sizeof(*itc), GFP_KERNEL);
 	if (!itc) {
 		err("failed to alloc connection private data");
 		return -ENOMEM;
@@ -571,7 +571,7 @@ int is_tuning_on_open(struct is_sock_con *con)
 err_invalid_filp:
 err_too_many_con:
 err_set_buf_size:
-	vfree(itc);
+	kfree(itc);
 
 	return ret;
 }
@@ -583,7 +583,7 @@ void is_tuning_on_close(struct is_sock_con *con)
 	if (con) {
 		itc = (struct is_tuning_con *)con->priv;
 		itc->filp->private_data = NULL;
-		vfree(itc);
+		kfree(itc);
 	}
 }
 

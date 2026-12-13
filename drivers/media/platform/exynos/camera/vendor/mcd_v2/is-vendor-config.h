@@ -19,7 +19,9 @@
 #define USE_TZ_CONTROLLED_MEM_ATTRIBUTE
 #endif
 
-#if defined(CONFIG_CAMERA_AAS_V21S)
+#if defined(CONFIG_CAMERA_AAU_V12S)
+#include "is-vendor-config_aau_v12s.h"
+#elif defined(CONFIG_CAMERA_AAS_V21S)
 #include "is-vendor-config_aas_v21s.h"
 #else
 #include "is-vendor-config_aas_v21s.h"

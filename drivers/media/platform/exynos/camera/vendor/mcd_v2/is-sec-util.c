@@ -11,6 +11,7 @@
  */
 
 #include <linux/namei.h>
+#include <linux/pinctrl/consumer.h>
 #include "is-sec-util.h"
 #include "is-sec-define.h"
 #include "is-vender-specific.h"
@@ -108,26 +109,31 @@ int is_i2c_write(struct i2c_client *client, u16 addr, u8 data)
 int is_i2c_config(struct i2c_client *client, bool onoff)
 {
 	struct device *i2c_dev = client->dev.parent->parent;
-	struct pinctrl *pinctrl_i2c = NULL;
+	struct pinctrl *pinctrl_i2c;
+	struct pinctrl_state *state;
+	const char *state_name = onoff ? "on_i2c" : "default";
+	int ret;
 
 	info("(%s):onoff(%d)\n", __func__, onoff);
-	if (onoff) {
-		/* ON */
-		pinctrl_i2c = devm_pinctrl_get_select(i2c_dev, "on_i2c");
-		if (IS_ERR_OR_NULL(pinctrl_i2c)) {
-			printk(KERN_ERR "%s: Failed to configure i2c pin\n", __func__);
-		} else {
-			devm_pinctrl_put(pinctrl_i2c);
-		}
-	} else {
-		/* OFF */
-		pinctrl_i2c = devm_pinctrl_get_select(i2c_dev, "default");
-		if (IS_ERR_OR_NULL(pinctrl_i2c)) {
-			printk(KERN_ERR "%s: Failed to configure i2c pin\n", __func__);
-		} else {
-			devm_pinctrl_put(pinctrl_i2c);
-		}
+
+	pinctrl_i2c = devm_pinctrl_get(i2c_dev);
+	if (IS_ERR(pinctrl_i2c)) {
+		printk(KERN_ERR "%s: Failed to get i2c pin\n", __func__);
+		return 0;
 	}
+
+	state = pinctrl_lookup_state(pinctrl_i2c, state_name);
+	if (IS_ERR(state)) {
+		printk(KERN_ERR "%s: Failed to lookup %s state\n",
+			__func__, state_name);
+	} else {
+		ret = pinctrl_select_state(pinctrl_i2c, state);
+		if (ret)
+			printk(KERN_ERR "%s: Failed to configure i2c pin\n",
+				__func__);
+	}
+
+	devm_pinctrl_put(pinctrl_i2c);
 
 	return 0;
 }

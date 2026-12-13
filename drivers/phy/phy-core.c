@@ -498,6 +498,30 @@ int phy_calibrate(struct phy *phy)
 EXPORT_SYMBOL_GPL(phy_calibrate);
 
 /**
+ * phy_set() - configure phy with vendor specific option
+ * @phy: the phy returned by phy_get()
+ * @option: vendor specific option
+ * @info: pointer to the vendor specific configuration
+ *
+ * Return: %0 if successful, a negative error code otherwise
+ */
+int phy_set(struct phy *phy, int option, void *info)
+{
+	int ret;
+
+	if (!phy || !phy->ops->set)
+		return 0;
+
+	ret = phy->ops->set(phy, option, info);
+	if (ret < 0)
+		dev_err(&phy->dev, "phy set failed --> %d\n", ret);
+	else
+		ret = 0;
+	return ret;
+}
+EXPORT_SYMBOL_GPL(phy_set);
+
+/**
  * phy_notify_connect() - phy connect notification
  * @phy: the phy returned by phy_get()
  * @port: the port index for connect

@@ -443,7 +443,7 @@ static void is_ion_free(struct is_priv_buf *pbuf)
 	dma_buf_detach(pbuf->dma_buf, pbuf->attachment);
 	dma_buf_put(pbuf->dma_buf);
 
-	vfree(pbuf);
+	kfree(pbuf);
 }
 
 static ulong is_ion_kvaddr(struct is_priv_buf *pbuf)
@@ -532,7 +532,7 @@ static void *is_ion_init(struct platform_device *pdev)
 {
 	struct is_ion_ctx *ctx;
 
-	ctx = vzalloc(sizeof(*ctx));
+	ctx = kzalloc(sizeof(*ctx), GFP_KERNEL);
 	if (!ctx)
 		return ERR_PTR(-ENOMEM);
 
@@ -549,7 +549,7 @@ static void is_ion_deinit(void *ctx)
 	struct is_ion_ctx *alloc_ctx = ctx;
 
 	mutex_destroy(&alloc_ctx->lock);
-	vfree(alloc_ctx);
+	kfree(alloc_ctx);
 }
 
 static struct is_priv_buf *is_ion_alloc(void *ctx,
@@ -559,7 +559,7 @@ static struct is_priv_buf *is_ion_alloc(void *ctx,
 	struct is_priv_buf *buf;
 	int ret = 0;
 
-	buf = vzalloc(sizeof(*buf));
+	buf = kzalloc(sizeof(*buf), GFP_KERNEL);
 	if (!buf)
 		return ERR_PTR(-ENOMEM);
 
@@ -610,7 +610,7 @@ err_map_dmabuf:
 err_attach:
 	dma_buf_put(buf->dma_buf);
 err_alloc:
-	vfree(buf);
+	kfree(buf);
 
 	pr_err("%s: Error occured while allocating\n", __func__);
 	return ERR_PTR(ret);

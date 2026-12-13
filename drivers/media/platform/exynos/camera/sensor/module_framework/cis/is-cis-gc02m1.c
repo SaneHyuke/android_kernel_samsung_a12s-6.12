@@ -2142,8 +2142,7 @@ static struct is_cis_ops cis_ops = {
 	.cis_set_totalgain = sensor_gc02m1_cis_set_totalgain,
 };
 
-int cis_gc02m1_probe(struct i2c_client *client,
-	const struct i2c_device_id *id)
+int cis_gc02m1_probe(struct i2c_client *client)
 {
 	int ret = 0;
 	struct is_core *core = NULL;

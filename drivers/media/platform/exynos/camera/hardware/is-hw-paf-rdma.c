@@ -85,7 +85,7 @@ static int is_hw_paf_open(struct is_hw_ip *hw_ip, u32 instance,
 	frame_manager_probe(hw_ip->framemgr, BIT(hw_ip->id), "HWPAF");
 	frame_manager_open(hw_ip->framemgr, IS_MAX_HW_FRAME);
 
-	hw_ip->priv_info = vzalloc(sizeof(struct is_hw_paf));
+	hw_ip->priv_info = kzalloc(sizeof(struct is_hw_paf), GFP_KERNEL);
 	if(!hw_ip->priv_info) {
 		mserr_hw("hw_ip->priv_info(null)", instance, hw_ip);
 		ret = -ENOMEM;
@@ -167,7 +167,7 @@ static int is_hw_paf_close(struct is_hw_ip *hw_ip, u32 instance)
 	is_hw_paf_rdma_enable(hw_paf->paf_rdma_core_regs, paf_rdma_addr, 0);
 #endif
 
-	vfree(hw_ip->priv_info);
+	kfree(hw_ip->priv_info);
 	hw_ip->priv_info = NULL;
 	frame_manager_close(hw_ip->framemgr);
 

@@ -250,10 +250,10 @@ static int __init flash_s2mu107_probe(struct device *dev, struct i2c_client *cli
 
 p_err:
 	if (flash)
-		kzfree(flash);
+		kfree_sensitive(flash);
 
 	if (subdev_flash)
-		kzfree(subdev_flash);
+		kfree_sensitive(subdev_flash);
 
 	return ret;
 }

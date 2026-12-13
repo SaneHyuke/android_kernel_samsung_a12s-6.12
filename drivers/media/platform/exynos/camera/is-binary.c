@@ -9,7 +9,6 @@
  */
 
 #include <linux/device.h>
-#include <linux/vmalloc.h>
 #include <linux/fs.h>
 #include <linux/file.h>
 #include <linux/slab.h>
@@ -201,6 +200,12 @@ int put_filesystem_binary(const char *filename, struct is_binary *bin, u32 flags
 	return ret;
 }
 
+/* vmalloc was removed in 6.12; use kzalloc with GFP_KERNEL. */
+static void *is_binary_alloc(unsigned long size)
+{
+	return kzalloc(size, GFP_KERNEL);
+}
+
 /*
  * setup_binary_loader: customize an instance of the binary loader
  * @bin: pointer to is_binary structure
@@ -222,8 +227,8 @@ void setup_binary_loader(struct is_binary *bin,
 		bin->free = free;
 	} else {
 		/* set vmalloc/vfree as a default */
-		bin->alloc = &vmalloc;
-		bin->free =  &vfree;
+		bin->alloc = is_binary_alloc;
+		bin->free =  &kfree;
 	}
 
 	bin->customized = (unsigned long)bin;
@@ -250,8 +255,8 @@ int request_binary(struct is_binary *bin, const char *path,
 
 	/* whether the loader is customized or not */
 	if (bin->customized != (unsigned long)bin) {
-		bin->alloc = &vmalloc;
-		bin->free =  &vfree;
+		bin->alloc = is_binary_alloc;
+		bin->free =  &kfree;
 	} else {
 		retry_cnt = bin->retry_cnt;
 		retry_err = bin->retry_err;

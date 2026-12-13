@@ -1981,8 +1981,7 @@ static struct is_cis_ops cis_ops = {
 	.cis_data_calculation = sensor_gm2_cis_data_calc,
 };
 
-static int cis_gm2_probe(struct i2c_client *client,
-	const struct i2c_device_id *id)
+static int cis_gm2_probe(struct i2c_client *client)
 {
 	int ret = 0;
 	struct is_core *core = NULL;

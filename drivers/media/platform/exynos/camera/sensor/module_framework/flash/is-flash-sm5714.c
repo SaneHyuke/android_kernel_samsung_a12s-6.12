@@ -214,7 +214,13 @@ static int flash_sm5714_probe(struct device *dev, struct i2c_client *client)
 	probe_info("%s start\n", __func__);
 	dnode = dev->of_node;
 
-	core = is_get_is_core();
+	if (!is_dev) {
+		probe_info("core device is not yet probed");
+		ret = -EPROBE_DEFER;
+		goto p_err;
+	}
+
+	core = (struct is_core *)dev_get_drvdata(is_dev);
 	if (!core) {
 		probe_info("core device is not yet probed");
 		ret = -EPROBE_DEFER;

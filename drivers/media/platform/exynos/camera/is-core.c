@@ -32,6 +32,7 @@
 #include <linux/bug.h>
 #include <media/v4l2-mediabus.h>
 #include <linux/gpio.h>
+#include <linux/pinctrl/consumer.h>
 
 #ifdef CONFIG_OF
 #include <linux/of.h>

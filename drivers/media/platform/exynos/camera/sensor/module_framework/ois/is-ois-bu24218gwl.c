@@ -136,7 +136,7 @@ int is_ois_cal_open(struct is_ois *ois, char *name, int offset, int size)
 		goto p_err;
 	}
 
-	buf = vmalloc(size);
+	buf = kvmalloc(size, GFP_KERNEL);
 	if (!buf) {
 		err("failed to allocate memory");
 		ret = -ENOMEM;
@@ -166,7 +166,7 @@ int is_ois_cal_open(struct is_ois *ois, char *name, int offset, int size)
 
 p_err:
 	if (buf)
-		vfree(buf);
+		kfree(buf);
 
 	if (!IS_ERR_OR_NULL(fp))
 		filp_close(fp, NULL);

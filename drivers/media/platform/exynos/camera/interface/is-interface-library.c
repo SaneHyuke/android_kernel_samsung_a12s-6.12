@@ -317,7 +317,7 @@ static void free_tracks(void)
 						struct lib_mem_tracks, list);
 
 		list_del(&tracks->list);
-		vfree_atomic(tracks);
+		kfree(tracks);
 	}
 	spin_unlock_irqrestore(&lib->slock_mem_track, flag);
 }
@@ -336,7 +336,7 @@ static void mblk_init(struct lib_mem_block *mblk, struct is_priv_buf *pb,
 	mblk->dva_base = CALL_BUFOP(pb, dvaddr, pb);
 	mblk->pb = pb;
 	mblk->end = 0;
-	strlcpy(mblk->name, name, sizeof(mblk->name));
+	strscpy(mblk->name, name, sizeof(mblk->name));
 	mblk->type = type;
 
 	info_lib("memory block %s - kva: 0x%lx, dva: %pad, size: %zu\n",
@@ -949,7 +949,7 @@ int is_sema_init(void **sema, int sema_count)
 {
 	if (*sema == NULL) {
 		dbg_lib(3, "sema_init: vzalloc struct semaphore\n");
-		*sema = vzalloc(sizeof(struct semaphore));
+		*sema = kzalloc(sizeof(struct semaphore), GFP_KERNEL);
 	}
 
 	sema_init((struct semaphore *)*sema, sema_count);
@@ -970,7 +970,7 @@ int is_sema_finish(void *sema)
 #ifdef LIB_MEM_TRACK
 	add_free_track(MT_TYPE_SEMA, (ulong)sema);
 #endif
-	vfree(sema);
+	kfree(sema);
 	return 0;
 }
 
@@ -1004,7 +1004,7 @@ int is_sema_down(void *sema)
 int is_mutex_init(void **mutex)
 {
 	if (*mutex == NULL)
-		*mutex = vzalloc(sizeof(struct mutex));
+		*mutex = kzalloc(sizeof(struct mutex), GFP_KERNEL);
 
 	mutex_init((struct mutex *)*mutex);
 
@@ -1031,7 +1031,7 @@ int is_mutex_finish(void *mutex_lib)
 #ifdef LIB_MEM_TRACK
 	add_free_track(MT_TYPE_MUTEX, (ulong)mutex_lib);
 #endif
-	vfree(mutex_lib);
+	kfree(mutex_lib);
 	return 0;
 }
 
@@ -1423,7 +1423,7 @@ void is_svc_spin_unlock_restore_rta(ulong flags)
 int is_spin_lock_init(void **slock)
 {
 	if (*slock == NULL)
-		*slock = vzalloc(sizeof(spinlock_t));
+		*slock = kzalloc(sizeof(spinlock_t), GFP_KERNEL);
 
 	spin_lock_init((spinlock_t *)*slock);
 
@@ -1448,7 +1448,7 @@ int is_spin_lock_finish(void *slock_lib)
 #ifdef LIB_MEM_TRACK
 	add_free_track(MT_TYPE_SPINLOCK, (ulong)slock_lib);
 #endif
-	vfree_atomic(slock_lib);
+	kfree(slock_lib);
 
 	return 0;
 }
@@ -1745,7 +1745,7 @@ int lib_support_init(void)
 
 	spin_lock_init(&lib->slock_mem_track);
 	INIT_LIST_HEAD(&lib->list_of_tracks);
-	lib->cur_tracks = vzalloc(sizeof(struct lib_mem_tracks));
+	lib->cur_tracks = kzalloc(sizeof(struct lib_mem_tracks), GFP_KERNEL);
 	if (lib->cur_tracks)
 		list_add(&lib->cur_tracks->list,
 			&lib->list_of_tracks);

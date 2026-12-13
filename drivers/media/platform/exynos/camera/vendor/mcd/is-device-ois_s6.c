@@ -1299,7 +1299,7 @@ int is_ois_open_fw_s6(struct is_core *core, char *name, u8 **buf)
 	size = fp->f_path.dentry->d_inode->i_size;
 	info("start read sdcard, file path %s, size %lu Bytes\n", fw_name, size);
 
-	*buf = vmalloc(size);
+	*buf = kvmalloc(size, GFP_KERNEL);
 	if (!(*buf)) {
 		err("failed to allocate memory");
 		ret = -ENOMEM;
@@ -1354,7 +1354,7 @@ request_fw:
 
 		size = fw_blob->size;
 
-		*buf = vmalloc(size);
+		*buf = kvmalloc(size, GFP_KERNEL);
 		if (!(*buf)) {
 			err("failed to allocate memory");
 			ret = -ENOMEM;
@@ -1433,7 +1433,7 @@ bool is_ois_check_fw_s6(struct is_core *core)
 	}
 
 	if (buf) {
-		vfree(buf);
+		kfree(buf);
 	}
 
 	return true;
@@ -1814,7 +1814,7 @@ p_err:
 		ois_minfo.header_ver, ois_pinfo.header_ver, ois_uinfo.header_ver);
 
 	if (buf) {
-		vfree(buf);
+		kfree(buf);
 	}
 	return;
 }

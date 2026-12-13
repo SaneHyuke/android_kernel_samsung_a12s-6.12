@@ -840,7 +840,7 @@ int open_vctx(struct file *file,
 		goto p_err;
 	}
 
-	*vctx = vzalloc(sizeof(struct is_video_ctx));
+	*vctx = kzalloc(sizeof(struct is_video_ctx), GFP_KERNEL);
 	if (*vctx == NULL) {
 		err("[V%02d] vzalloc is fail", video->id);
 		ret = -ENOMEM;
@@ -865,7 +865,7 @@ int close_vctx(struct file *file,
 {
 	int ret = 0;
 
-	vfree(vctx);
+	kfree(vctx);
 	file->private_data = NULL;
 	ret = vref_put(video, NULL);
 
@@ -1476,7 +1476,7 @@ int is_video_open(struct is_video_ctx *vctx,
 		goto p_err;
 	}
 
-	queue->vbq = vzalloc(sizeof(struct vb2_queue));
+	queue->vbq = kzalloc(sizeof(struct vb2_queue), GFP_KERNEL);
 	if (!queue->vbq) {
 		mverr("vzalloc is fail", vctx, video);
 		ret = -ENOMEM;
@@ -1486,7 +1486,7 @@ int is_video_open(struct is_video_ctx *vctx,
 	ret = queue_init(vctx, queue->vbq, NULL);
 	if (ret) {
 		mverr("queue_init fail", vctx, video);
-		vfree(queue->vbq);
+		kfree(queue->vbq);
 		goto p_err;
 	}
 
@@ -1514,7 +1514,7 @@ int is_video_close(struct is_video_ctx *vctx)
 	}
 
 	vb2_queue_release(queue->vbq);
-	vfree(queue->vbq);
+	kfree(queue->vbq);
 	is_queue_close(queue);
 
 	/*
@@ -1760,7 +1760,7 @@ int is_video_qbuf(struct is_video_ctx *vctx,
 			goto p_err;
 		}
 
-		if (buf->index >= vbq->num_buffers) {
+		if (buf->index >= vbq->max_num_buffers) {
 			mverr("buffer index%d out of range", vctx, video, buf->index);
 			ret = -EINVAL;
 			goto p_err;

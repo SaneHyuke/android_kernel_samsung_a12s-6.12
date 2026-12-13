@@ -159,7 +159,7 @@ static int __nocfi is_hw_vra_open(struct is_hw_ip *hw_ip, u32 instance,
 	frame_manager_probe(hw_ip->framemgr, BIT(hw_ip->id), "HWVRA");
 	frame_manager_open(hw_ip->framemgr, IS_MAX_HW_FRAME);
 
-	hw_ip->priv_info = vzalloc(sizeof(struct is_hw_vra));
+	hw_ip->priv_info = kzalloc(sizeof(struct is_hw_vra), GFP_KERNEL);
 	if(!hw_ip->priv_info) {
 		mserr_hw("hw_ip->priv_info(null)", instance, hw_ip);
 		ret = -ENOMEM;
@@ -223,7 +223,7 @@ err_vra_frame_work_init:
 	if (ret_err)
 		mserr_hw("lib_vra_free_memory is fail (%d)", instance, hw_ip, ret_err);
 err_vra_alloc_memory:
-	vfree(hw_ip->priv_info);
+	kfree(hw_ip->priv_info);
 	hw_ip->priv_info = NULL;
 err_alloc:
 	frame_manager_close(hw_ip->framemgr);
@@ -285,7 +285,7 @@ static int is_hw_vra_close(struct is_hw_ip *hw_ip, u32 instance)
 		return ret;
 	}
 
-	vfree(hw_ip->priv_info);
+	kfree(hw_ip->priv_info);
 	hw_ip->priv_info = NULL;
 	frame_manager_close(hw_ip->framemgr);
 

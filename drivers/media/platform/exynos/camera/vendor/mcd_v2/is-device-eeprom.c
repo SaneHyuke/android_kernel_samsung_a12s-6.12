@@ -71,13 +71,13 @@ int is_eeprom_parse_dt(struct device_node *dnode, int rom_id)
 	return 0;
 }
 
-int sensor_eeprom_probe(struct i2c_client *client,
-	const struct i2c_device_id *id)
+int sensor_eeprom_probe(struct i2c_client *client)
 {
 	struct is_core *core;
 	static bool probe_retried = false;
 	struct is_device_eeprom *device;
 	struct is_vender_specific *specific;
+	const struct i2c_device_id *id;
 
 	if (!is_dev)
 		goto probe_defer;
@@ -85,6 +85,12 @@ int sensor_eeprom_probe(struct i2c_client *client,
 	core = (struct is_core *)dev_get_drvdata(is_dev);
 	if (!core)
 		goto probe_defer;
+
+	id = i2c_client_get_device_id(client);
+	if (!id) {
+		probe_err("failed to get i2c device id\n");
+		return -ENODEV;
+	}
 
 	specific = core->vender.private_data;
 

@@ -2437,7 +2437,7 @@ int is_ischain_g_ddk_setfile_version(struct is_device_ischain *device,
 	int position;
 	struct ddk_setfile_ver *version_info;
 
-	version_info = vzalloc(sizeof(struct ddk_setfile_ver));
+	version_info = kzalloc(sizeof(struct ddk_setfile_ver), GFP_KERNEL);
 	if (!version_info) {
 		merr("version_info is NULL", device);
 		ret = -ENOMEM;
@@ -2452,7 +2452,7 @@ int is_ischain_g_ddk_setfile_version(struct is_device_ischain *device,
 
 	ret = copy_to_user(user_ptr, version_info, sizeof(struct ddk_setfile_ver));
 
-	vfree(version_info);
+	kfree(version_info);
 p_err:
 	return ret;
 }
@@ -2463,7 +2463,7 @@ int is_ischain_g_capability(struct is_device_ischain *device,
 	int ret = 0;
 	struct camera2_sm *capability;
 
-	capability = vzalloc(sizeof(struct camera2_sm));
+	capability = kzalloc(sizeof(struct camera2_sm), GFP_KERNEL);
 	if (!capability) {
 		merr("capability is NULL", device);
 		ret = -ENOMEM;
@@ -2480,7 +2480,7 @@ int is_ischain_g_capability(struct is_device_ischain *device,
 	ret = copy_to_user((void *)user_ptr, capability, sizeof(struct camera2_sm));
 
 p_err:
-	vfree(capability);
+	kfree(capability);
 	return ret;
 }
 

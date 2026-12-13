@@ -89,6 +89,8 @@ struct phy_ops {
 	int	(*set_mode)(struct phy *phy, enum phy_mode mode, int submode);
 	int	(*set_media)(struct phy *phy, enum phy_media media);
 	int	(*set_speed)(struct phy *phy, int speed);
+	/* Samsung downstream extension (A21s 6.1): CSI PHY configuration */
+	int	(*set)(struct phy *phy, int option, void *info);
 
 	/**
 	 * @configure:
@@ -238,6 +240,7 @@ int phy_set_mode_ext(struct phy *phy, enum phy_mode mode, int submode);
 	phy_set_mode_ext(phy, mode, 0)
 int phy_set_media(struct phy *phy, enum phy_media media);
 int phy_set_speed(struct phy *phy, int speed);
+int phy_set(struct phy *phy, int option, void *info);
 int phy_configure(struct phy *phy, union phy_configure_opts *opts);
 int phy_validate(struct phy *phy, enum phy_mode mode, int submode,
 		 union phy_configure_opts *opts);
@@ -382,6 +385,13 @@ static inline int phy_set_speed(struct phy *phy, int speed)
 	if (!phy)
 		return 0;
 	return -ENODEV;
+}
+
+static inline int phy_set(struct phy *phy, int option, void *info)
+{
+	if (!phy)
+		return 0;
+	return -ENOSYS;
 }
 
 static inline enum phy_mode phy_get_mode(struct phy *phy)

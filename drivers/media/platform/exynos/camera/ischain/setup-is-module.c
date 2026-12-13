@@ -20,6 +20,7 @@
 #include <linux/delay.h>
 #include <linux/clk-provider.h>
 #include <linux/clkdev.h>
+#include <linux/pinctrl/consumer.h>
 #ifdef CONFIG_OF
 #include <linux/of_gpio.h>
 #endif
@@ -106,9 +107,9 @@ static int exynos_is_module_pin_control(struct is_module_enum *module,
 		if (gpio_is_valid(pin)) {
 			gpio_request_one(pin, GPIOF_OUT_INIT_HIGH, "CAM_GPIO_RESET");
 			udelay(1000);
-			__gpio_set_value(pin, 0);
+			gpio_set_value(pin, 0);
 			udelay(1000);
-			__gpio_set_value(pin, 1);
+			gpio_set_value(pin, 1);
 			udelay(1000);
 			gpio_free(pin);
 		}
