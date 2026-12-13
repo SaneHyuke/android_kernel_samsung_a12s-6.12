@@ -28,6 +28,14 @@
 #include <media/v4l2-ioctl.h>
 #include <media/videobuf2-v4l2.h>
 
+/*
+ * 6.12 dropped V4L2_SUBDEV_NAME_SIZE (struct v4l2_subdev.name is now a
+ * fixed-size array). Keep the vendor drivers using the real capacity.
+ */
+#ifndef V4L2_SUBDEV_NAME_SIZE
+#define V4L2_SUBDEV_NAME_SIZE (sizeof(((struct v4l2_subdev *)0)->name))
+#endif
+
 #include <exynos-is.h>
 #include "is-interface.h"
 #include "is-framemgr.h"

@@ -577,7 +577,7 @@ static int sensor_dw9807_actuator_probe(struct i2c_client *client,
 
 p_err:
 	if (subdev_actuator)
-		kzfree(subdev_actuator);
+		kfree_sensitive(subdev_actuator);
 
 	return ret;
 }

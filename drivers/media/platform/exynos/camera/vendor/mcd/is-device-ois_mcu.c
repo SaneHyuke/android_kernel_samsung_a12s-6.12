@@ -1079,7 +1079,7 @@ int is_mcu_open_fw(struct v4l2_subdev *subdev, char *name, u8 **buf, ulong *buf_
 	size = fp->f_path.dentry->d_inode->i_size;
 	info("mcu start read sdcard, file path %s, size %lu Bytes\n", fw_name, size);
 
-	*buf = vmalloc(size);
+	*buf = kvmalloc(size, GFP_KERNEL);
 	if (!(*buf)) {
 		err("failed to allocate memory");
 		ret = -ENOMEM;
@@ -1138,7 +1138,7 @@ request_fw:
 
 		size = fw_blob->size;
 
-		*buf = vmalloc(size);
+		*buf = kvmalloc(size, GFP_KERNEL);
 		if (!(*buf)) {
 			err("failed to allocate memory");
 			ret = -ENOMEM;
@@ -1324,7 +1324,7 @@ retry:
 
 p_err:
 	if (buf) {
-		vfree(buf);
+		kfree(buf);
 	}
 
 	info("%s end", __func__);
@@ -2816,7 +2816,7 @@ bool is_ois_check_fw_mcu(struct is_core *core)
 	}
 
 	if (buf) {
-		vfree(buf);
+		kfree(buf);
 	}
 
 	return true;

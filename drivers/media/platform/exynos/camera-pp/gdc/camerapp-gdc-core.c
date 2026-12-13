@@ -682,8 +682,8 @@ p_err:
 static const struct v4l2_ioctl_ops gdc_v4l2_ioctl_ops = {
 	.vidioc_querycap		= gdc_v4l2_querycap,
 
-	.vidioc_enum_fmt_vid_cap_mplane	= gdc_v4l2_enum_fmt_mplane,
-	.vidioc_enum_fmt_vid_out_mplane	= gdc_v4l2_enum_fmt_mplane,
+	.vidioc_enum_fmt_vid_cap	= gdc_v4l2_enum_fmt_mplane,
+	.vidioc_enum_fmt_vid_out	= gdc_v4l2_enum_fmt_mplane,
 
 	.vidioc_g_fmt_vid_cap_mplane	= gdc_v4l2_g_fmt_mplane,
 	.vidioc_g_fmt_vid_out_mplane	= gdc_v4l2_g_fmt_mplane,
@@ -1468,8 +1468,8 @@ static void gdc_m2m_device_run(void *priv)
 	s_frame = &ctx->s_frame;
 	d_frame = &ctx->d_frame;
 
-	gdc_get_bufaddr(gdc, ctx, v4l2_m2m_next_src_buf(ctx->m2m_ctx), s_frame);
-	gdc_get_bufaddr(gdc, ctx, v4l2_m2m_next_dst_buf(ctx->m2m_ctx), d_frame);
+	gdc_get_bufaddr(gdc, ctx, &v4l2_m2m_next_src_buf(ctx->m2m_ctx)->vb2_buf, s_frame);
+	gdc_get_bufaddr(gdc, ctx, &v4l2_m2m_next_dst_buf(ctx->m2m_ctx)->vb2_buf, d_frame);
 
 	gdc_dbg("gdc_src : format = %d, w = %d, h = %d\n", s_frame->gdc_fmt->cfg_val, s_frame->width, s_frame->height);
 	gdc_dbg("gdc_dst : format = %d, w = %d, h = %d\n", d_frame->gdc_fmt->cfg_val, d_frame->width, d_frame->height);
@@ -1675,7 +1675,7 @@ static int gdc_runtime_resume(struct device *dev)
 	}
 
 	if (gdc->qosreq_intcam_level > 0)
-		pm_qos_update_request(&gdc->qosreq_intcam, gdc->qosreq_intcam_level);
+		dev_pm_qos_update_request(&gdc->qosreq_intcam, gdc->qosreq_intcam_level);
 
 	return 0;
 }
@@ -1684,7 +1684,7 @@ static int gdc_runtime_suspend(struct device *dev)
 {
 	struct gdc_dev *gdc = dev_get_drvdata(dev);
 	if (gdc->qosreq_intcam_level > 0)
-		pm_qos_update_request(&gdc->qosreq_intcam, 0);
+		dev_pm_qos_update_request(&gdc->qosreq_intcam, 0);
 	return 0;
 }
 #endif
@@ -1758,10 +1758,17 @@ static int gdc_probe(struct platform_device *pdev)
 	if (!of_property_read_u32(pdev->dev.of_node, "camerapp_gdc,intcam_qos_minlock",
 				(u32 *)&gdc->qosreq_intcam_level)) {
 		if (gdc->qosreq_intcam_level > 0) {
-			pm_qos_add_request(&gdc->qosreq_intcam,
-						PM_QOS_INTCAM_THROUGHPUT, 0);
-			dev_info(&pdev->dev, "INTCAM Min.Lock Freq. = %u\n",
+			ret = dev_pm_qos_add_request(gdc->dev,
+						&gdc->qosreq_intcam,
+						DEV_PM_QOS_MIN_FREQUENCY, 0);
+			if (ret) {
+				dev_err(&pdev->dev,
+					"failed to add pm qos request(%d)\n", ret);
+				gdc->qosreq_intcam_level = 0;
+			} else {
+				dev_info(&pdev->dev, "INTCAM Min.Lock Freq. = %u\n",
 						gdc->qosreq_intcam_level);
+			}
 		}
 	}
 #endif
@@ -1832,14 +1839,14 @@ err_ver_pclk_get:
 err_ver_rpm_get:
 	iovmm_deactivate(gdc->dev);
 err_iommu:
-	if (gdc->qosreq_intcam_level > 0)
-		pm_qos_remove_request(&gdc->qosreq_intcam);
+	if (dev_pm_qos_request_active(&gdc->qosreq_intcam))
+		dev_pm_qos_remove_request(&gdc->qosreq_intcam);
 	gdc_unregister_m2m_device(gdc);
 err_wq:
 	return ret;
 }
 
-static int gdc_remove(struct platform_device *pdev)
+static void gdc_remove(struct platform_device *pdev)
 {
 	struct gdc_dev *gdc = platform_get_drvdata(pdev);
 
@@ -1850,10 +1857,8 @@ static int gdc_remove(struct platform_device *pdev)
 	if (timer_pending(&gdc->wdt.timer))
 		del_timer(&gdc->wdt.timer);
 
-	if (gdc->qosreq_intcam_level > 0)
-		pm_qos_remove_request(&gdc->qosreq_intcam);
-
-	return 0;
+	if (dev_pm_qos_request_active(&gdc->qosreq_intcam))
+		dev_pm_qos_remove_request(&gdc->qosreq_intcam);
 }
 
 static void gdc_shutdown(struct platform_device *pdev)

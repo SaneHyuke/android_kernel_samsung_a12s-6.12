@@ -1379,7 +1379,7 @@ int is_vender_request_binary(struct is_binary *bin, const char *path1, const cha
 	/* whether the loader is customized or not */
 	if (bin->customized != (unsigned long)bin) {
 		bin->alloc = &vmalloc;
-		bin->free =  &vfree;
+		bin->free =  &kfree;
 	} else {
 		retry_cnt = bin->retry_cnt;
 		retry_err = bin->retry_err;

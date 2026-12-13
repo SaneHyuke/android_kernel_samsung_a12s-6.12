@@ -740,9 +740,7 @@ enum v4l2_slow_ae_mode {
 #endif
 
 /* Modify NTTS1 */
-#if defined(CONFIG_ARIES_NTT)
 #define V4L2_CID_CAMERA_AE_AWB_DISABLE_LOCK	(V4L2_CID_PRIVATE_BASE+114)
-#endif
 #define V4L2_CID_CAMERA_THUMBNAIL_NULL		(V4L2_CID_PRIVATE_BASE+115)
 #define V4L2_CID_CAMERA_SENSOR_MODE		(V4L2_CID_PRIVATE_BASE+116)
 enum v4l2_sensor_mode {

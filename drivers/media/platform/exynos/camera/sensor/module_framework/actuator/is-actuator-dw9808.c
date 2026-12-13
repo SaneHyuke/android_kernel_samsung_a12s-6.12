@@ -769,7 +769,7 @@ int sensor_dw9808_actuator_probe(struct i2c_client *client,
 	return ret;
 p_err:
 	if (subdev_actuator)
-		kzfree(subdev_actuator);
+		kfree_sensitive(subdev_actuator);
 
 	return ret;
 }

@@ -24,6 +24,7 @@
 #include <linux/moduleparam.h>
 #include <linux/platform_device.h>
 #include <linux/of_gpio.h>
+#include <linux/pinctrl/consumer.h>
 #include <asm/neon.h>
 #include <media/v4l2-ctrls.h>
 #include <media/v4l2-device.h>

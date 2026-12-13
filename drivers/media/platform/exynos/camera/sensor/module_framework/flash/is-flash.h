@@ -15,7 +15,7 @@
 static int control_flash_gpio(u32 gpio, int val) {
 	int ret = 0;
 
-	__gpio_set_value(gpio, val);
+	gpio_set_value(gpio, val);
 
 	return ret;
 }

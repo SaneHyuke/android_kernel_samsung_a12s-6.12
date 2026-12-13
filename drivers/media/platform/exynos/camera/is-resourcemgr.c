@@ -187,7 +187,7 @@ static int is_resourcemgr_allocmem(struct is_resourcemgr *resourcemgr)
 
 	/* library logging */
 #if !defined(ENABLE_CLOG_RESERVED_MEM)
-	minfo->pb_debug = mem->kmalloc(DEBUG_REGION_SIZE + 0x10, 16);
+	minfo->pb_debug = kzalloc(DEBUG_REGION_SIZE + 0x10, GFP_KERNEL);
 	if (IS_ERR_OR_NULL(minfo->pb_debug)) {
 		/* retry by ION */
 		minfo->pb_debug = CALL_PTR_MEMOP(mem, alloc, mem->default_ctx, DEBUG_REGION_SIZE + 0x10, NULL, 0);
@@ -199,7 +199,7 @@ static int is_resourcemgr_allocmem(struct is_resourcemgr *resourcemgr)
 	minfo->total_size += minfo->pb_debug->size;
 #endif
 	/* library event logging */
-	minfo->pb_event = mem->kmalloc(EVENT_REGION_SIZE + 0x10, 16);
+	minfo->pb_event = kzalloc(EVENT_REGION_SIZE + 0x10, GFP_KERNEL);
 	if (IS_ERR_OR_NULL(minfo->pb_event)) {
 		/* retry by ION */
 		minfo->pb_event = CALL_PTR_MEMOP(mem, alloc, mem->default_ctx, EVENT_REGION_SIZE + 0x10, NULL, 0);
@@ -981,19 +981,19 @@ static int is_heap_mem_map(struct is_resourcemgr *resourcemgr,
 	struct sg_table *table;
 	int i, j;
 	int npages = vm->size / PAGE_SIZE;
-	struct page **pages = vmalloc(sizeof(struct page *) * npages);
+	struct page **pages = kvmalloc(sizeof(struct page *) * npages, GFP_KERNEL);
 	struct page **tmp = pages;
 
 	if (heap_size == 0) {
 		warn("heap size is zero");
-		vfree(pages);
+		kfree(pages);
 		return 0;
 	}
 
 	pb = CALL_PTR_MEMOP(mem, alloc, mem->default_ctx, heap_size, NULL, 0);
 	if (IS_ERR_OR_NULL(pb)) {
 		err("failed to allocate buffer for HEAP");
-		vfree(pages);
+		kfree(pages);
 		return -ENOMEM;
 	}
 
@@ -1012,12 +1012,12 @@ static int is_heap_mem_map(struct is_resourcemgr *resourcemgr,
 	if (is_map_vm_area(vm, PAGE_KERNEL, pages)) {
 		probe_err("failed to mapping between virt and phys for binary");
 		vunmap(vm->addr);
-		vfree(pages);
+		kfree(pages);
 		CALL_VOID_BUFOP(pb, free, pb);
 		return -ENOMEM;
 	}
 
-	vfree(pages);
+	kfree(pages);
 
 	return 0;
 }

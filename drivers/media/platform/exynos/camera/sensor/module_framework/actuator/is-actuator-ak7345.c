@@ -401,10 +401,10 @@ static int sensor_ak7345_actuator_probe(struct i2c_client *client,
 
 p_err:
 	if (actuator)
-		kzfree(actuator);
+		kfree_sensitive(actuator);
 
 	if (subdev_actuator)
-		kzfree(subdev_actuator);
+		kfree_sensitive(subdev_actuator);
 
 	return ret;
 }

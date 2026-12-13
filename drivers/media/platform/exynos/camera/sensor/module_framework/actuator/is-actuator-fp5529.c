@@ -664,8 +664,7 @@ static const struct v4l2_subdev_ops subdev_ops = {
 	.core = &core_ops,
 };
 
-int sensor_fp5529_actuator_probe(struct i2c_client *client,
-		const struct i2c_device_id *id)
+int sensor_fp5529_actuator_probe(struct i2c_client *client)
 {
 	int ret = 0;
 	struct is_core *core= NULL;
@@ -757,16 +756,13 @@ int sensor_fp5529_actuator_probe(struct i2c_client *client,
 	return ret;
 p_err:
 	if (subdev_actuator)
-		kzfree(subdev_actuator);
+		kfree_sensitive(subdev_actuator);
 
 	return ret;
 }
 
-static int sensor_fp5529_actuator_remove(struct i2c_client *client)
+static void sensor_fp5529_actuator_remove(struct i2c_client *client)
 {
-	int ret = 0;
-
-	return ret;
 }
 
 static const struct of_device_id exynos_is_fp5529_match[] = {

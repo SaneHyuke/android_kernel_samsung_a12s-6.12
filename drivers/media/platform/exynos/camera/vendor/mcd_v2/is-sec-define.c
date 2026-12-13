@@ -2772,7 +2772,7 @@ int is_sec_write_phone_firmware(int id)
 
 	{
 		info("Phone FW size is larger than FW buffer. Use vmalloc.\n");
-		read_buf = vmalloc(fsize);
+		read_buf = kvmalloc(fsize, GFP_KERNEL);
 		if (!read_buf) {
 			err("failed to allocate memory");
 			ret = -ENOMEM;
@@ -2793,7 +2793,7 @@ int is_sec_write_phone_firmware(int id)
 
 read_phone_fw_exit:
 	if (read_buf) {
-		vfree(read_buf);
+		kfree(read_buf);
 		read_buf = NULL;
 		temp_buf = NULL;
 	}
@@ -3065,7 +3065,7 @@ static long is_sec_unlink_file(const char *path)
 	dentry = p.dentry;
 	dir = dentry->d_parent->d_inode;
 	inode_lock(dir);
-	ret = vfs_unlink(&init_user_ns, dir, dentry, NULL);
+	ret = vfs_unlink(&nop_mnt_idmap, dir, dentry, NULL);
 	inode_unlock(dir);
 	path_put(&p);
 

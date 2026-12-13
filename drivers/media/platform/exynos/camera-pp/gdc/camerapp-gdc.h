@@ -285,7 +285,7 @@ struct gdc_dev {
 	spinlock_t			ctxlist_lock;
 	struct gdc_ctx			*current_ctx;
 	struct list_head		context_list; /* for gdc_ctx_abs.node */
-	struct pm_qos_request		qosreq_intcam;
+	struct dev_pm_qos_request	qosreq_intcam;
 	s32				qosreq_intcam_level;
 	int				dev_id;
 	u32				version;
@@ -322,7 +322,9 @@ void camerapp_gdc_grid_setting(struct gdc_dev *gdc);
 #ifdef CONFIG_VIDEOBUF2_DMA_SG
 static inline dma_addr_t gdc_get_dma_address(struct vb2_buffer *vb2_buf, u32 plane)
 {
-	return vb2_dma_sg_plane_dma_addr(vb2_buf, plane);
+	struct sg_table *sgt = vb2_dma_sg_plane_desc(vb2_buf, plane);
+
+	return sg_dma_address(sgt->sgl);
 }
 
 static inline void  *gdc_get_kvaddr(struct vb2_buffer *vb2_buf, u32 plane)

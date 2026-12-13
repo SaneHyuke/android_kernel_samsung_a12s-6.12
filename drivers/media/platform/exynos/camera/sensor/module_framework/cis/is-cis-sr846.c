@@ -1694,8 +1694,7 @@ static struct is_cis_ops cis_ops = {
 	.cis_check_rev_on_init = sensor_sr846_cis_check_rev_on_init,
 };
 
-int cis_sr846_probe(struct i2c_client *client,
-	const struct i2c_device_id *id)
+int cis_sr846_probe(struct i2c_client *client)
 {
 	int ret = 0;
 	struct is_core *core = NULL;
@@ -1840,10 +1839,8 @@ p_err:
 	return ret;
 }
 
-static int cis_sr846_remove(struct i2c_client *client)
+static void cis_sr846_remove(struct i2c_client *client)
 {
-	int ret = 0;
-	return ret;
 }
 
 static const struct of_device_id sensor_cis_sr846_match[] = {

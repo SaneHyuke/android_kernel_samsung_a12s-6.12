@@ -24,8 +24,7 @@
 
 #define DUMMY_NAME	"I2C_DUMMY"
 
-static int sensor_i2c_dummy_probe(struct i2c_client *client,
-		const struct i2c_device_id *id)
+static int sensor_i2c_dummy_probe(struct i2c_client *client)
 {
 	int ret = 0;
 	struct is_core *core = NULL;

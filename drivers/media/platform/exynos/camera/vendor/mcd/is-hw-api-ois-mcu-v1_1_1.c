@@ -159,7 +159,7 @@ long  __is_mcu_load_fw(void __iomem *base, struct device *dev)
 		goto p_err2;
 	}
 
-	buf = vmalloc(fsize);
+	buf = kvmalloc(fsize, GFP_KERNEL);
 	if (!buf) {
 		ret = -ENOMEM;
 		goto p_err2;
@@ -179,7 +179,7 @@ long  __is_mcu_load_fw(void __iomem *base, struct device *dev)
 		filename, fsize);
 	ret = fsize;
 p_err1:
-	vfree(buf);
+	kfree(buf);
 p_err2:
 	__putname(filename);
 	filp_close(fp, current->files);

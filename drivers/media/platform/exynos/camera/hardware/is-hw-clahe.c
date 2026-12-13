@@ -30,7 +30,7 @@ static int __nocfi is_hw_clh_open(struct is_hw_ip *hw_ip, u32 instance,
 	frame_manager_probe(hw_ip->framemgr, BIT(hw_ip->id), "HWCLH");
 	frame_manager_open(hw_ip->framemgr, IS_MAX_HW_FRAME);
 
-	hw_ip->priv_info = vzalloc(sizeof(struct is_hw_clh));
+	hw_ip->priv_info = kzalloc(sizeof(struct is_hw_clh), GFP_KERNEL);
 	if (!hw_ip->priv_info) {
 		mserr_hw("hw_ip->priv_info(null)", instance, hw_ip);
 		ret = -ENOMEM;
@@ -72,7 +72,7 @@ static int __nocfi is_hw_clh_open(struct is_hw_ip *hw_ip, u32 instance,
 
 err_chain_create:
 err_lib_func:
-	vfree(hw_ip->priv_info);
+	kfree(hw_ip->priv_info);
 	hw_ip->priv_info = NULL;
 err_alloc:
 	frame_manager_close(hw_ip->framemgr);
@@ -140,7 +140,7 @@ static int is_hw_clh_close(struct is_hw_ip *hw_ip, u32 instance)
 	FIMC_BUG(!hw_clh->lib_support);
 
 	is_lib_isp_chain_destroy(hw_ip, &hw_clh->lib[instance], instance);
-	vfree(hw_ip->priv_info);
+	kfree(hw_ip->priv_info);
 	hw_ip->priv_info = NULL;
 	frame_manager_close(hw_ip->framemgr);
 

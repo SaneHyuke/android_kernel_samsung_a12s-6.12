@@ -304,9 +304,9 @@ int frame_manager_open(struct is_framemgr *this, u32 buffers)
 	 * each video node was opened.
 	 */
 	if (this->frames)
-		vfree(this->frames);
+		kfree(this->frames);
 
-	this->frames = vzalloc(sizeof(struct is_frame) * buffers);
+	this->frames = kzalloc(sizeof(struct is_frame) * buffers, GFP_KERNEL);
 	if (!this->frames) {
 		err("failed to allocate frames");
 		return -ENOMEM;
@@ -341,7 +341,7 @@ int frame_manager_close(struct is_framemgr *this)
 	spin_lock_irqsave(&this->slock, flag);
 
 	if (this->frames) {
-		vfree_atomic(this->frames);
+		kfree(this->frames);
 		this->frames = NULL;
 	}
 
