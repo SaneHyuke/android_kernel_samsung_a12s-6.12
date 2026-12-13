@@ -151,7 +151,7 @@ int iovmm_map_oto(struct device *dev, phys_addr_t phys, size_t size)
 		return -ENODEV;
 
 	ret = iommu_map(domain, iova, phys, PAGE_ALIGN(size),
-			IOMMU_READ | IOMMU_WRITE);
+			IOMMU_READ | IOMMU_WRITE, GFP_KERNEL);
 	if (ret)
 		return ret;
 
