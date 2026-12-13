@@ -11,12 +11,9 @@
 # Normal rules (sorted alphabetically)
 #
 .*
-!.github/
-!.github/workflows/
-!.github/workflows/*.yml
-!.github/workflows/*.yaml
 *.a
 *.asn1.[ch]
+*.bc
 *.bin
 *.bz2
 *.c.[012]*.*
@@ -64,7 +61,6 @@ modules.order
 #
 /linux
 /modules-only.symvers
-/out/
 /vmlinux
 /vmlinux.32
 /vmlinux.map
@@ -72,6 +68,7 @@ modules.order
 /vmlinux-gdb.py
 /vmlinuz
 /System.map
+/Module.markers
 /modules.builtin
 /modules.builtin.modinfo
 /modules.builtin.ranges
@@ -183,5 +180,5 @@ sphinx_*/
 # Rust analyzer configuration
 /rust-project.json
 
-# Local LLVM toolchain (fetched by build_kernel.sh)
-/toolchains/
+# bc language scripts (not LLVM bitcode)
+!kernel/time/timeconst.bc

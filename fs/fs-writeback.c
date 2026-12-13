@@ -79,6 +79,8 @@ static inline struct inode *wb_inode(struct list_head *head)
  */
 #define CREATE_TRACE_POINTS
 #include <trace/events/writeback.h>
+#undef CREATE_TRACE_POINTS
+#include <trace/hooks/fs.h>
 
 EXPORT_TRACEPOINT_SYMBOL_GPL(wbc_writepage);
 
@@ -133,13 +135,14 @@ static bool inode_io_list_move_locked(struct inode *inode,
 	return false;
 }
 
-static void wb_wakeup(struct bdi_writeback *wb)
+void wb_wakeup(struct bdi_writeback *wb)
 {
 	spin_lock_irq(&wb->work_lock);
 	if (test_bit(WB_registered, &wb->state))
 		mod_delayed_work(bdi_wq, &wb->dwork, 0);
 	spin_unlock_irq(&wb->work_lock);
 }
+EXPORT_SYMBOL_GPL(wb_wakeup);
 
 /*
  * This function is used when the first inode for this wb is marked dirty. It
@@ -369,8 +372,7 @@ static struct bdi_writeback *inode_to_wb_and_lock_list(struct inode *inode)
 }
 
 struct inode_switch_wbs_context {
-	/* List of queued switching contexts for the wb */
-	struct llist_node	list;
+	struct rcu_work		work;
 
 	/*
 	 * Multiple inodes can be switched at once.  The switching procedure
@@ -380,6 +382,7 @@ struct inode_switch_wbs_context {
 	 * array embedded into struct inode_switch_wbs_context.  Otherwise
 	 * an inode could be left in a non-consistent state.
 	 */
+	struct bdi_writeback	*new_wb;
 	struct inode		*inodes[];
 };
 
@@ -455,12 +458,12 @@ static bool inode_do_switch_wbs(struct inode *inode,
 		if (inode->i_state & I_DIRTY_ALL) {
 			/*
 			 * We need to keep b_dirty list sorted by
-			 * dirtied_when. However properly sorting the
+			 * dirtied_time_when. However properly sorting the
 			 * inode in the list gets too expensive when switching
 			 * many inodes. So just attach inode at the end of the
-			 * dirty list and clobber the dirtied_when.
+			 * dirty list and clobber the dirtied_time_when.
 			 */
-			inode->dirtied_when = jiffies;
+			inode->dirtied_time_when = jiffies;
 			inode_io_list_move_locked(inode, new_wb,
 						  &new_wb->b_dirty);
 		} else {
@@ -488,11 +491,13 @@ skip_switch:
 	return switched;
 }
 
-static void process_inode_switch_wbs(struct bdi_writeback *new_wb,
-				     struct inode_switch_wbs_context *isw)
+static void inode_switch_wbs_work_fn(struct work_struct *work)
 {
+	struct inode_switch_wbs_context *isw =
+		container_of(to_rcu_work(work), struct inode_switch_wbs_context, work);
 	struct backing_dev_info *bdi = inode_to_bdi(isw->inodes[0]);
 	struct bdi_writeback *old_wb = isw->inodes[0]->i_wb;
+	struct bdi_writeback *new_wb = isw->new_wb;
 	unsigned long nr_switched = 0;
 	struct inode **inodep;
 
@@ -535,7 +540,6 @@ relock:
 		}
 	}
 
-	wb_io_lists_depopulated(old_wb);
 	spin_unlock(&new_wb->list_lock);
 	spin_unlock(&old_wb->list_lock);
 
@@ -551,40 +555,6 @@ relock:
 	wb_put(new_wb);
 	kfree(isw);
 	atomic_dec(&isw_nr_in_flight);
-}
-
-void inode_switch_wbs_work_fn(struct work_struct *work)
-{
-	struct bdi_writeback *new_wb = container_of(work, struct bdi_writeback,
-						    switch_work);
-	struct inode_switch_wbs_context *isw, *next_isw;
-	struct llist_node *list;
-
-	list = llist_del_all(&new_wb->switch_wbs_ctxs);
-	/*
-	 * Nothing to do? That would be a problem as references held by isw
-	 * items protect wb from freeing...
-	 */
-	if (WARN_ON_ONCE(!list))
-		return;
-
-	/*
-	 * Grab our reference to wb so that it cannot get freed under us
-	 * after we process all the isw items.
-	 */
-	wb_get(new_wb);
-	/*
-	 * In addition to synchronizing among switchers, I_WB_SWITCH
-	 * tells the RCU protected stat update paths to grab the i_page
-	 * lock so that stat transfer can synchronize against them.
-	 * Let's continue after I_WB_SWITCH is guaranteed to be
-	 * visible.
-	 */
-	synchronize_rcu();
-
-	llist_for_each_entry_safe(isw, next_isw, list, list)
-		process_inode_switch_wbs(new_wb, isw);
-	wb_put(new_wb);
 }
 
 static bool inode_prepare_wbs_switch(struct inode *inode,
@@ -616,13 +586,6 @@ static bool inode_prepare_wbs_switch(struct inode *inode,
 	return true;
 }
 
-static void wb_queue_isw(struct bdi_writeback *wb,
-			 struct inode_switch_wbs_context *isw)
-{
-	if (llist_add(&isw->list, &wb->switch_wbs_ctxs))
-		queue_work(isw_wq, &wb->switch_work);
-}
-
 /**
  * inode_switch_wbs - change the wb association of an inode
  * @inode: target inode
@@ -636,7 +599,6 @@ static void inode_switch_wbs(struct inode *inode, int new_wb_id)
 	struct backing_dev_info *bdi = inode_to_bdi(inode);
 	struct cgroup_subsys_state *memcg_css;
 	struct inode_switch_wbs_context *isw;
-	struct bdi_writeback *new_wb = NULL;
 
 	/* noop if seems to be already in progress */
 	if (inode->i_state & I_WB_SWITCH)
@@ -668,60 +630,51 @@ static void inode_switch_wbs(struct inode *inode, int new_wb_id)
 	if (!memcg_css)
 		goto out_free;
 
-	new_wb = wb_get_create(bdi, memcg_css, GFP_ATOMIC);
+	isw->new_wb = wb_get_create(bdi, memcg_css, GFP_ATOMIC);
 	css_put(memcg_css);
-	if (!new_wb)
+	if (!isw->new_wb)
 		goto out_free;
 
-	if (!inode_prepare_wbs_switch(inode, new_wb))
+	if (!inode_prepare_wbs_switch(inode, isw->new_wb))
 		goto out_free;
 
 	isw->inodes[0] = inode;
 
-	wb_queue_isw(new_wb, isw);
+	/*
+	 * In addition to synchronizing among switchers, I_WB_SWITCH tells
+	 * the RCU protected stat update paths to grab the i_page
+	 * lock so that stat transfer can synchronize against them.
+	 * Let's continue after I_WB_SWITCH is guaranteed to be visible.
+	 */
+	INIT_RCU_WORK(&isw->work, inode_switch_wbs_work_fn);
+	queue_rcu_work(isw_wq, &isw->work);
 	rcu_read_unlock();
 	return;
 
 out_free:
 	rcu_read_unlock();
 	atomic_dec(&isw_nr_in_flight);
-	if (new_wb)
-		wb_put(new_wb);
+	if (isw->new_wb)
+		wb_put(isw->new_wb);
 	kfree(isw);
 }
 
-static bool isw_prepare_wbs_switch(struct bdi_writeback *new_wb,
-				   struct inode_switch_wbs_context *isw,
+static bool isw_prepare_wbs_switch(struct inode_switch_wbs_context *isw,
 				   struct list_head *list, int *nr)
 {
-	struct inode *inode, *tmp;
-	LIST_HEAD(scanned);
-	bool full = false;
+	struct inode *inode;
 
-	/*
-	 * Walk from the oldest end and move scanned inodes to the newest
-	 * end, so the next scan resumes at unscanned inodes instead of
-	 * re-walking an ever-growing run of prepared and skipped ones.
-	 * For b_dirty_time this keeps the oldest unscanned inode at the
-	 * end move_expired_inodes() picks from; b_attached is unordered.
-	 */
-	list_for_each_entry_safe_reverse(inode, tmp, list, i_io_list) {
-		list_move(&inode->i_io_list, &scanned);
-
-		if (!inode_prepare_wbs_switch(inode, new_wb))
+	list_for_each_entry(inode, list, i_io_list) {
+		if (!inode_prepare_wbs_switch(inode, isw->new_wb))
 			continue;
 
 		isw->inodes[*nr] = inode;
 		(*nr)++;
 
-		if (*nr >= WB_MAX_INODES_PER_ISW - 1) {
-			full = true;
-			break;
-		}
+		if (*nr >= WB_MAX_INODES_PER_ISW - 1)
+			return true;
 	}
-	list_splice(&scanned, list);
-
-	return full;
+	return false;
 }
 
 /**
@@ -736,7 +689,6 @@ bool cleanup_offline_cgwb(struct bdi_writeback *wb)
 {
 	struct cgroup_subsys_state *memcg_css;
 	struct inode_switch_wbs_context *isw;
-	struct bdi_writeback *new_wb;
 	int nr;
 	bool restart = false;
 
@@ -749,21 +701,14 @@ bool cleanup_offline_cgwb(struct bdi_writeback *wb)
 
 	for (memcg_css = wb->memcg_css->parent; memcg_css;
 	     memcg_css = memcg_css->parent) {
-		new_wb = wb_get_create(wb->bdi, memcg_css, GFP_KERNEL);
-		if (new_wb)
+		isw->new_wb = wb_get_create(wb->bdi, memcg_css, GFP_KERNEL);
+		if (isw->new_wb)
 			break;
 	}
-	if (unlikely(!new_wb))
-		new_wb = &wb->bdi->wb; /* wb_get() is noop for bdi's wb */
+	if (unlikely(!isw->new_wb))
+		isw->new_wb = &wb->bdi->wb; /* wb_get() is noop for bdi's wb */
 
 	nr = 0;
-	/*
-	 * The scan moves walked inodes to the newest end of b_dirty_time,
-	 * past ones it didn't reach. If one of those was dirtied after a
-	 * sync's cutoff, the sync's queue_io() stops there and misses the
-	 * moved ones. Exclude syncs as process_inode_switch_wbs() does.
-	 */
-	down_read(&wb->bdi->wb_switch_rwsem);
 	/*
 	 * Paired with synchronize_rcu() in cgroup_writeback_umount().
 	 * Holding rcu_read_lock across the SB_ACTIVE check, the inode grab
@@ -781,23 +726,28 @@ bool cleanup_offline_cgwb(struct bdi_writeback *wb)
 	 * bandwidth restrictions, as writeback of inode metadata is not
 	 * accounted for.
 	 */
-	restart = isw_prepare_wbs_switch(new_wb, isw, &wb->b_attached, &nr);
+	restart = isw_prepare_wbs_switch(isw, &wb->b_attached, &nr);
 	if (!restart)
-		restart = isw_prepare_wbs_switch(new_wb, isw, &wb->b_dirty_time,
-						 &nr);
+		restart = isw_prepare_wbs_switch(isw, &wb->b_dirty_time, &nr);
 	spin_unlock(&wb->list_lock);
-	up_read(&wb->bdi->wb_switch_rwsem);
 
 	/* no attached inodes? bail out */
 	if (nr == 0) {
 		rcu_read_unlock();
 		atomic_dec(&isw_nr_in_flight);
-		wb_put(new_wb);
+		wb_put(isw->new_wb);
 		kfree(isw);
 		return restart;
 	}
 
-	wb_queue_isw(new_wb, isw);
+	/*
+	 * In addition to synchronizing among switchers, I_WB_SWITCH tells
+	 * the RCU protected stat update paths to grab the i_page
+	 * lock so that stat transfer can synchronize against them.
+	 * Let's continue after I_WB_SWITCH is guaranteed to be visible.
+	 */
+	INIT_RCU_WORK(&isw->work, inode_switch_wbs_work_fn);
+	queue_rcu_work(isw_wq, &isw->work);
 	rcu_read_unlock();
 
 	return restart;
@@ -1146,7 +1096,7 @@ int cgroup_writeback_by_id(u64 bdi_id, int memcg_id,
 	struct cgroup_subsys_state *memcg_css;
 	struct bdi_writeback *wb;
 	struct wb_writeback_work *work;
-	long dirty;
+	unsigned long dirty;
 	int ret;
 
 	/* lookup bdi and memcg */
@@ -1175,13 +1125,16 @@ int cgroup_writeback_by_id(u64 bdi_id, int memcg_id,
 	}
 
 	/*
-	 * The caller is attempting to write out most of the target wb's
-	 * currently dirty pages.  Size the work from the wb's reclaimable pages
-	 * and inflate the count by 25%, which should be large enough to flush
-	 * out most dirty pages while avoiding getting livelocked by concurrent
-	 * dirtiers.
+	 * The caller is attempting to write out most of
+	 * the currently dirty pages.  Let's take the current dirty page
+	 * count and inflate it by 25% which should be large enough to
+	 * flush out most dirty pages while avoiding getting livelocked by
+	 * concurrent dirtiers.
+	 *
+	 * BTW the memcg stats are flushed periodically and this is best-effort
+	 * estimation, so some potential error is ok.
 	 */
-	dirty = wb_stat_sum(wb, WB_RECLAIMABLE);
+	dirty = memcg_page_state(mem_cgroup_from_css(memcg_css), NR_FILE_DIRTY);
 	dirty = dirty * 10 / 8;
 
 	/* issue the writeback work */
@@ -1371,6 +1324,7 @@ void inode_io_list_del(struct inode *inode)
 	spin_lock(&inode->i_lock);
 
 	inode->i_state &= ~I_SYNC_QUEUED;
+	trace_android_vh_inode_io_list_del(inode, wb);
 	list_del_init(&inode->i_io_list);
 	wb_io_lists_depopulated(wb);
 
@@ -1424,8 +1378,9 @@ void sb_clear_inode_writeback(struct inode *inode)
  * the case then the inode must have been redirtied while it was being written
  * out and we don't reset its dirtied_when.
  */
-static void redirty_tail_locked(struct inode *inode, struct bdi_writeback *wb)
+void redirty_tail_locked(struct inode *inode, struct bdi_writeback *wb)
 {
+	struct list_head *target_list = &wb->b_dirty;
 	assert_spin_locked(&inode->i_lock);
 
 	inode->i_state &= ~I_SYNC_QUEUED;
@@ -1439,15 +1394,17 @@ static void redirty_tail_locked(struct inode *inode, struct bdi_writeback *wb)
 		wb_io_lists_depopulated(wb);
 		return;
 	}
-	if (!list_empty(&wb->b_dirty)) {
+	trace_android_vh_redirty_tail_locked(&target_list, inode, wb);
+	if (!list_empty(target_list)) {
 		struct inode *tail;
 
-		tail = wb_inode(wb->b_dirty.next);
+		tail = wb_inode(target_list->next);
 		if (time_before(inode->dirtied_when, tail->dirtied_when))
 			inode->dirtied_when = jiffies;
 	}
-	inode_io_list_move_locked(inode, wb, &wb->b_dirty);
+	inode_io_list_move_locked(inode, wb, target_list);
 }
+EXPORT_SYMBOL_GPL(redirty_tail_locked);
 
 static void redirty_tail(struct inode *inode, struct bdi_writeback *wb)
 {
@@ -1565,6 +1522,7 @@ static void queue_io(struct bdi_writeback *wb, struct wb_writeback_work *work,
 	assert_spin_locked(&wb->list_lock);
 	list_splice_init(&wb->b_more_io, &wb->b_io);
 	moved = move_expired_inodes(&wb->b_dirty, &wb->b_io, dirtied_before);
+	trace_android_vh_queue_io(wb, work->for_kupdate, dirtied_before, &moved);
 	if (!work->for_sync)
 		time_expire_jif = jiffies - dirtytime_expire_interval * HZ;
 	moved += move_expired_inodes(&wb->b_dirty_time, &wb->b_io,
@@ -2657,6 +2615,8 @@ void __mark_inode_dirty(struct inode *inode, int flags)
 			else
 				dirty_list = &wb->b_dirty_time;
 
+			trace_android_vh_mark_inode_dirty(inode, wb,
+							       &dirty_list);
 			wakeup_bdi = inode_io_list_move_locked(inode, wb,
 							       dirty_list);
 

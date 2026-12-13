@@ -1027,10 +1027,10 @@ static int wacom_intuos_general(struct wacom_wac *wacom)
 	return 2;
 }
 
-static int wacom_intuos_irq(struct wacom_wac *wacom_wac)
+static int wacom_intuos_irq(struct wacom_wac *wacom)
 {
-	unsigned char *data = wacom_wac->data;
-	struct wacom *wacom = container_of(wacom_wac, struct wacom, wacom_wac);
+	unsigned char *data = wacom->data;
+	struct input_dev *input = wacom->pen_input;
 	int result;
 
 	if (data[0] != WACOM_REPORT_PENABLED &&
@@ -1041,23 +1041,23 @@ static int wacom_intuos_irq(struct wacom_wac *wacom_wac)
 	    data[0] != WACOM_REPORT_CINTIQ &&
 	    data[0] != WACOM_REPORT_CINTIQPAD &&
 	    data[0] != WACOM_REPORT_INTUOS5PAD) {
-		hid_dbg(wacom->hdev,
+		dev_dbg(input->dev.parent,
 			"%s: received unknown report #%d\n", __func__, data[0]);
                 return 0;
 	}
 
 	/* process pad events */
-	result = wacom_intuos_pad(wacom_wac);
+	result = wacom_intuos_pad(wacom);
 	if (result)
 		return result;
 
 	/* process in/out prox events */
-	result = wacom_intuos_inout(wacom_wac);
+	result = wacom_intuos_inout(wacom);
 	if (result)
 		return result - 1;
 
 	/* process general packets */
-	result = wacom_intuos_general(wacom_wac);
+	result = wacom_intuos_general(wacom);
 	if (result)
 		return result - 1;
 
@@ -1553,19 +1553,6 @@ static int wacom_intuos_pro2_bt_irq(struct wacom_wac *wacom, size_t len)
 	if (data[0] != 0x80 && data[0] != 0x81) {
 		dev_dbg(wacom->pen_input->dev.parent,
 			"%s: received unknown report #%d\n", __func__, data[0]);
-		return 0;
-	}
-
-	if (wacom->features.type == INTUOSP2_BT ||
-	    wacom->features.type == INTUOSP2S_BT) {
-		if (len < 286) {
-			dev_warn(wacom->pen_input->dev.parent,
-				 "Pro2 BT report too short: %zu bytes\n", len);
-			return 0;
-		}
-	} else if (len < 46) {
-		dev_warn(wacom->pen_input->dev.parent,
-			 "Pro2 BT report too short: %zu bytes\n", len);
 		return 0;
 	}
 
@@ -4409,7 +4396,7 @@ int wacom_setup_pad_input_capabilities(struct input_dev *input_dev,
 		break;
 
 	case HID_GENERIC:
-		if (wacom_wac->shared) {
+		if (wacom_wac->shared && wacom_wac->has_mute_touch_switch) {
 			/*
 			 * The setup of touch switch capability can only be done
 			 * here for those devices, such as Cintiq Pro 13 and 16,
@@ -4420,11 +4407,12 @@ int wacom_setup_pad_input_capabilities(struct input_dev *input_dev,
 			 * stylus first or touch first. This path covers the touch
 			 * input first case.
 			 */
-			if (wacom_wac->has_mute_touch_switch &&
-			    wacom_wac->shared->touch_input) {
-				input_set_capability(wacom_wac->shared->touch_input,
-				    EV_SW, SW_MUTE_DEVICE);
-			}
+                        struct input_dev *touch_input;
+
+                        guard(rcu)();
+                        touch_input = rcu_dereference(wacom_wac->shared->touch_input);
+			if (touch_input)
+				input_set_capability(touch_input, EV_SW, SW_MUTE_DEVICE);
 		}
 		break;
 

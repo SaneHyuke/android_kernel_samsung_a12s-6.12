@@ -88,6 +88,8 @@
 #include <linux/indirect_call_wrapper.h>
 #include <linux/textsearch.h>
 
+#include <trace/hooks/net.h>
+
 #include "dev.h"
 #include "netmem_priv.h"
 #include "sock_destructor.h"
@@ -432,6 +434,8 @@ struct sk_buff *slab_build_skb(void *data)
 	data = __slab_build_skb(skb, data, &size);
 	__finalize_skb_around(skb, data, size);
 
+	trace_android_vh_build_skb_around(skb);
+
 	return skb;
 }
 EXPORT_SYMBOL(slab_build_skb);
@@ -449,6 +453,8 @@ static void __build_skb_around(struct sk_buff *skb, void *data,
 		data = __slab_build_skb(skb, data, &size);
 
 	__finalize_skb_around(skb, data, size);
+
+	trace_android_vh_build_skb_around(skb);
 }
 
 /**
@@ -1084,6 +1090,11 @@ static void skb_kfree_head(void *head, unsigned int end_offset)
 static void skb_free_head(struct sk_buff *skb)
 {
 	unsigned char *head = skb->head;
+	bool handled = false;
+
+	trace_android_vh_skb_free_head(skb, &handled);
+	if (handled)
+		return;
 
 	if (skb->head_frag) {
 		if (skb_pp_recycle(skb, head))
@@ -3173,7 +3184,9 @@ static bool __splice_segment(struct page *page, unsigned int poff,
 		poff += flen;
 		plen -= flen;
 		*len -= flen;
-	} while (*len && plen);
+		if (!*len)
+			return true;
+	} while (plen);
 
 	return false;
 }
