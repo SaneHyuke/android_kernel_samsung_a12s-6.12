@@ -3,20 +3,20 @@
   <desc id="desc">Geometric circuit wings around a solar monogram on a dark background</desc>
   <defs>
     <linearGradient id="sun" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#FFB800"/>
-      <stop offset="1" stop-color="#FF6B00"/>
+      <stop offset="0" stop-color="#52DFB0"/>
+      <stop offset="1" stop-color="#00D4FF"/>
     </linearGradient>
     <linearGradient id="wing" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFB800"/>
-      <stop offset="1" stop-color="#FF6B00"/>
+      <stop offset="0" stop-color="#52DFB0"/>
+      <stop offset="1" stop-color="#00D4FF"/>
     </linearGradient>
   </defs>
 
   <rect width="512" height="512" rx="56" fill="#0D1117"/>
-  <rect x="14" y="14" width="484" height="484" rx="46" fill="none" stroke="#FF6B00" stroke-opacity="0.35" stroke-width="2"/>
+  <rect x="14" y="14" width="484" height="484" rx="46" fill="none" stroke="#00D4FF" stroke-opacity="0.35" stroke-width="2"/>
 
   <!-- circuit traces -->
-  <g stroke="#FFB800" stroke-opacity="0.25" stroke-width="2" fill="none">
+  <g stroke="#52DFB0" stroke-opacity="0.25" stroke-width="2" fill="none">
     <path d="M40 128 H104 V96 H168"/>
     <path d="M40 256 H96 V224 H144"/>
     <path d="M40 384 H104 V416 H168"/>
@@ -24,7 +24,7 @@
     <path d="M472 256 H416 V224 H368"/>
     <path d="M472 384 H408 V416 H344"/>
   </g>
-  <g fill="#FF6B00" fill-opacity="0.45">
+  <g fill="#00D4FF" fill-opacity="0.45">
     <circle cx="168" cy="96" r="4"/><circle cx="144" cy="224" r="4"/><circle cx="168" cy="416" r="4"/>
     <circle cx="344" cy="96" r="4"/><circle cx="368" cy="224" r="4"/><circle cx="344" cy="416" r="4"/>
   </g>
@@ -42,9 +42,9 @@
 
   <!-- solar core / monogram -->
   <circle cx="256" cy="256" r="86" fill="#0D1117" stroke="url(#sun)" stroke-width="6"/>
-  <circle cx="256" cy="256" r="70" fill="none" stroke="#FF6B00" stroke-opacity="0.35" stroke-width="2"/>
+  <circle cx="256" cy="256" r="70" fill="none" stroke="#00D4FF" stroke-opacity="0.35" stroke-width="2"/>
   <path d="M256 196 L268 232 L304 244 L268 256 L256 292 L244 256 L208 244 L244 232 Z" fill="url(#sun)"/>
-  <path d="M226 296 H286" stroke="#FFB800" stroke-width="6" stroke-linecap="round"/>
+  <path d="M226 296 H286" stroke="#52DFB0" stroke-width="6" stroke-linecap="round"/>
 
-  <text x="256" y="420" text-anchor="middle" font-family="monospace" font-size="28" letter-spacing="8" fill="#FFB800">IKARIOS</text>
+  <text x="256" y="420" text-anchor="middle" font-family="monospace" font-size="28" letter-spacing="8" fill="#52DFB0">IKARIOS</text>
 </svg>

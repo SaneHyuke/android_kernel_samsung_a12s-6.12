@@ -7,34 +7,34 @@
       <stop offset="1" stop-color="#151A23"/>
     </linearGradient>
     <linearGradient id="sun" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#FFB800"/>
-      <stop offset="1" stop-color="#FF6B00"/>
+      <stop offset="0" stop-color="#52DFB0"/>
+      <stop offset="1" stop-color="#00D4FF"/>
     </linearGradient>
     <linearGradient id="rule" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#FF6B00"/>
-      <stop offset="0.55" stop-color="#FFB800"/>
-      <stop offset="1" stop-color="#FF6B00" stop-opacity="0"/>
+      <stop offset="0" stop-color="#00D4FF"/>
+      <stop offset="0.55" stop-color="#52DFB0"/>
+      <stop offset="1" stop-color="#00D4FF" stop-opacity="0"/>
     </linearGradient>
   </defs>
 
   <rect width="1280" height="360" fill="url(#bg)"/>
-  <rect width="1280" height="360" fill="none" stroke="#FF6B00" stroke-opacity="0.25" stroke-width="2"/>
+  <rect width="1280" height="360" fill="none" stroke="#00D4FF" stroke-opacity="0.25" stroke-width="2"/>
 
   <!-- subtle circuit grid -->
-  <g stroke="#FFB800" stroke-opacity="0.10" stroke-width="1">
+  <g stroke="#52DFB0" stroke-opacity="0.10" stroke-width="1">
     <path d="M0 60 H640 V28 H880"/>
     <path d="M0 300 H520 V332 H840"/>
     <path d="M980 0 V90 H1120 V140"/>
     <path d="M1040 360 V260 H1180 V210"/>
   </g>
-  <g fill="#FF6B00" fill-opacity="0.30">
+  <g fill="#00D4FF" fill-opacity="0.30">
     <circle cx="880" cy="28" r="3"/><circle cx="840" cy="332" r="3"/>
     <circle cx="1120" cy="140" r="3"/><circle cx="1180" cy="210" r="3"/>
   </g>
 
   <!-- emblem (compact version of the logo) -->
   <g transform="translate(44 54)">
-    <rect width="252" height="252" rx="28" fill="#0D1117" stroke="#FF6B00" stroke-opacity="0.45" stroke-width="2"/>
+    <rect width="252" height="252" rx="28" fill="#0D1117" stroke="#00D4FF" stroke-opacity="0.45" stroke-width="2"/>
     <g fill="none" stroke="url(#sun)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
       <path d="M108 104 L74 72 L44 62 L68 92 L48 90 L78 114 L58 120 L96 136 Z"/>
       <path d="M144 104 L178 72 L208 62 L184 92 L204 90 L174 114 L194 120 L156 136 Z"/>
@@ -47,5 +47,5 @@
   <text x="348" y="168" font-family="DejaVu Sans, Arial, sans-serif" font-size="72" font-weight="700" letter-spacing="10" fill="url(#sun)">IKARIOS KERNEL</text>
   <rect x="352" y="194" width="780" height="3" fill="url(#rule)"/>
   <text x="352" y="238" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" fill="#C9D1D9">Beyond hardware limits. Next-gen Linux power for legacy silicon.</text>
-  <text x="352" y="284" font-family="monospace" font-size="20" fill="#FFB800" fill-opacity="0.85">SM-A127F  ·  Exynos 850  ·  Linux 6.12</text>
+  <text x="352" y="284" font-family="monospace" font-size="20" fill="#52DFB0" fill-opacity="0.85">SM-A127F  ·  Exynos 850  ·  Linux 6.12</text>
 </svg>

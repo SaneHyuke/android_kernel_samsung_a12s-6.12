@@ -4,10 +4,10 @@
 
 <div align="center">
 
-[![Linux 6.12.120](https://img.shields.io/badge/Linux-6.12.120-FF6B00?style=for-the-badge)](Makefile)
-[![Architecture](https://img.shields.io/badge/arch-arm64-FFB800?style=for-the-badge)](arch/arm64)
-[![License](https://img.shields.io/badge/license-GPLv2-0D1117?style=for-the-badge&borderColor=FF6B00)](COPYING)
-[![Device](https://img.shields.io/badge/device-SM--A127F-FF6B00?style=for-the-badge)](README.md)
+[![Linux 6.12.120](https://img.shields.io/badge/Linux-6.12.120-52DFB0?style=for-the-badge)](Makefile)
+[![Architecture](https://img.shields.io/badge/arch-arm64-00D4FF?style=for-the-badge)](arch/arm64)
+[![License](https://img.shields.io/badge/license-GPLv2-0D1117?style=for-the-badge&borderColor=52DFB0)](COPYING)
+[![Device](https://img.shields.io/badge/device-SM--A127F-00D4FF?style=for-the-badge)](README.md)
 
 **Forged for high-altitude performance — breaking the labyrinth of legacy limits.**
 
