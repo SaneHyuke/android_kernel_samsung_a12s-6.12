@@ -28,6 +28,7 @@
 #include <linux/regmap.h>
 #include <linux/delay.h>
 #include <linux/math64.h>
+#include <soc/samsung/exynos-debug.h>
 
 #define S3C2410_WTCON		0x00
 #define S3C2410_WTDAT		0x04
@@ -178,6 +179,7 @@ struct s3c2410_wdt_variant {
 
 struct s3c2410_wdt {
 	struct device		*dev;
+	unsigned int		cluster;	/* index from "samsung,cluster-index" */
 	struct clk		*bus_clk; /* for register interface (PCLK) */
 	struct clk		*src_clk; /* for WDT counter */
 	void __iomem		*reg_base;
@@ -190,6 +192,10 @@ struct s3c2410_wdt {
 	const struct s3c2410_wdt_variant *drv_data;
 	struct regmap *pmureg;
 };
+
+/* Downstream A12s/Exynos850 uses this from S2D (camera debug) and SCSC. */
+#define MAX_WATCHDOG_CLUSTER_CNT	2
+static struct s3c2410_wdt *s3c_wdt[MAX_WATCHDOG_CLUSTER_CNT];
 
 static const struct s3c2410_wdt_variant drv_data_s3c2410 = {
 	.quirks = 0
@@ -672,6 +678,10 @@ s3c2410_get_wdt_drv_data(struct platform_device *pdev, struct s3c2410_wdt *wdt)
 		default:
 			return dev_err_probe(dev, -EINVAL, "wrong cluster index: %u\n", index);
 		}
+
+		if (index < MAX_WATCHDOG_CLUSTER_CNT)
+			s3c_wdt[index] = wdt;
+		wdt->cluster = index;
 	}
 #endif
 
@@ -808,9 +818,43 @@ static int s3c2410wdt_probe(struct platform_device *pdev)
 	return 0;
 }
 
+/*
+ * Trigger an emergency reset with the given timeout, on the watchdog of the
+ * given cluster. Ported from the A12s 5.10 vendor driver; adapted to the 6.12
+ * driver structure (no WTMINCNT quirk on Exynos850 in this tree).
+ */
+int s3c2410wdt_set_emergency_reset(unsigned int timeout_cnt, int index)
+{
+	struct s3c2410_wdt *wdt;
+	unsigned int wtdat = 0;
+	unsigned int wtcnt = wtdat + timeout_cnt;
+	unsigned long wtcon;
+
+	if (index < 0 || index >= MAX_WATCHDOG_CLUSTER_CNT)
+		return -EINVAL;
+
+	wdt = s3c_wdt[index];
+	if (!wdt || !wdt->reg_base)
+		return -ENODEV;
+
+	wtcon = readl(wdt->reg_base + S3C2410_WTCON);
+	wtcon |= S3C2410_WTCON_RSTEN | S3C2410_WTCON_ENABLE;
+
+	writel(wtdat, wdt->reg_base + S3C2410_WTDAT);
+	writel(wtcnt, wdt->reg_base + S3C2410_WTCNT);
+	writel(wtcon, wdt->reg_base + S3C2410_WTCON);
+
+	return 0;
+}
+EXPORT_SYMBOL_GPL(s3c2410wdt_set_emergency_reset);
+
 static void s3c2410wdt_shutdown(struct platform_device *dev)
 {
 	struct s3c2410_wdt *wdt = platform_get_drvdata(dev);
+
+	if (wdt->cluster < MAX_WATCHDOG_CLUSTER_CNT &&
+	    s3c_wdt[wdt->cluster] == wdt)
+		s3c_wdt[wdt->cluster] = NULL;
 
 	s3c2410wdt_enable(wdt, false);
 	s3c2410wdt_stop(&wdt->wdt_device);

@@ -21,12 +21,91 @@
 #define SM5714_FLED_VERSION "XXX.UA1"
 
 static struct sm5714_fled_data *g_sm5714_fled;
+static struct sm5714_dev *g_sm5714_mfd;
+/* Prototypes for the AFC/VBUS helpers below (used across drivers). */
+int sm5714_muic_get_vbus_voltage(void);
+int muic_request_disable_afc_state(void);
+int muic_check_fled_state(int enable, int mode);
 extern struct class *camera_class; /*sys/class/camera*/
-extern void sm5714_request_default_power_src(void);
-extern int muic_request_disable_afc_state(void);
-extern int sm5714_muic_get_vbus_voltage(void);
-extern int muic_check_fled_state(int enable, int mode);   /* mode:1 = FLED_MODE_TORCH, mode:2 = FLED_MODE_FLASH */
-extern int sm5714_usbpd_check_fled_state(bool enable, u8 mode);
+
+/*
+ * AFC / VBUS coordination used by the SM5714 flash driver.
+ *
+ * Upstream A12s/M12 (5.10) provides these through the full MUIC + USB-PD
+ * stacks. Those stacks are not ported to this 6.12 tree. We implement the
+ * only parts the FLED path actually needs using real MUIC register accesses
+ * through the dummy MUIC I2C client created by sm5714-core.c.
+ *
+ * USB-PD is not present on this device (AFC only, PDIC_SM5714 is not
+ * configured here), so the PD calls from the vendor FLED driver are omitted
+ * rather than replaced with no-ops.
+ */
+#define SM5714_AFCCTRL_DIS_AFC		BIT(5)		/* AFCCTRL_DIS_AFC (5.10 MUIC header) */
+
+static int sm5714_fled_muic_reg(u8 reg, u8 *val, bool write)
+{
+	struct i2c_client *muic;
+	int ret;
+
+	if (!g_sm5714_mfd)
+		return -ENODEV;
+
+	muic = g_sm5714_mfd->muic;
+	if (IS_ERR_OR_NULL(muic))
+		return -ENODEV;
+
+	if (write)
+		ret = sm5714_write_reg(muic, reg, *val);
+	else
+		ret = sm5714_read_reg(muic, reg, val);
+
+	return ret;
+}
+
+/* VBUS voltage in mV, from the MUIC VBUS voltage register (0x0C). */
+int sm5714_muic_get_vbus_voltage(void)
+{
+	u8 voltage = 0;
+
+	if (sm5714_fled_muic_reg(SM5714_MUIC_REG_VBUS_VOLTAGE, &voltage, false))
+		return 0;
+
+	return voltage * 100;
+}
+EXPORT_SYMBOL(sm5714_muic_get_vbus_voltage);
+
+/* Force AFC back to 5V (AFCCTRL_DIS_AFC bit in AFCCNTL). */
+int muic_request_disable_afc_state(void)
+{
+	u8 reg = 0;
+
+	if (sm5714_fled_muic_reg(SM5714_MUIC_REG_AFCCNTL, &reg, false))
+		return -ENODEV;
+
+	reg |= SM5714_AFCCTRL_DIS_AFC;
+	return sm5714_fled_muic_reg(SM5714_MUIC_REG_AFCCNTL, &reg, true);
+}
+EXPORT_SYMBOL(muic_request_disable_afc_state);
+
+/* Keep AFC disabled while flash/torch is active, restore it when released. */
+int muic_check_fled_state(int enable, int mode)
+{
+	u8 reg = 0;
+
+	if (mode != FLED_MODE_TORCH && mode != FLED_MODE_FLASH)
+		return -EINVAL;
+
+	if (sm5714_fled_muic_reg(SM5714_MUIC_REG_AFCCNTL, &reg, false))
+		return -ENODEV;
+
+	if (enable)
+		reg |= SM5714_AFCCTRL_DIS_AFC;
+	else
+		reg &= ~SM5714_AFCCTRL_DIS_AFC;
+
+	return sm5714_fled_muic_reg(SM5714_MUIC_REG_AFCCNTL, &reg, true);
+}
+EXPORT_SYMBOL(muic_check_fled_state);
 
 static void fled_set_enable_push_event(int event_type)
 {
@@ -69,8 +148,6 @@ static int sm5714_fled_check_vbus(struct sm5714_fled_data *fled)
 {
 	fled->vbus_voltage = sm5714_muic_get_vbus_voltage();
 	if (fled->vbus_voltage > 5500) {
-		muic_request_disable_afc_state();
-		sm5714_request_default_power_src();
 	}
 	return 0;
 }
@@ -153,7 +230,6 @@ static int sm5714_fled_control(u8 fled_mode)
 				fled_set_disable_push_event(SM5714_CHARGER_OP_EVENT_TORCH);
 				if (fled->flash_prepare_cnt == 0) {
 					muic_check_fled_state(0, FLED_MODE_TORCH);
-					sm5714_usbpd_check_fled_state(0, FLED_MODE_TORCH);
 				}
 			}
 			fled->pdata->led.en_mled = false;
@@ -266,7 +342,6 @@ static int sm5714_fled_prepare_flash(void)
 	if (fled->flash_prepare_cnt == 0) {
 		sm5714_fled_check_vbus(fled);
 		muic_check_fled_state(1, FLED_MODE_FLASH);
-		sm5714_usbpd_check_fled_state(1, FLED_MODE_FLASH);
 	}
 	fled_set_fled_current(fled, fled->pdata->led.flash_brightness);
 	fled_set_mled_current(fled, fled->pdata->led.torch_brightness);
@@ -306,7 +381,6 @@ static int sm5714_fled_close_flash(void)
 		fled_set_disable_push_event(SM5714_CHARGER_OP_EVENT_TORCH);
 		fled_set_disable_push_event(SM5714_CHARGER_OP_EVENT_FLASH);
 		muic_check_fled_state(0, FLED_MODE_FLASH);
-		sm5714_usbpd_check_fled_state(0, FLED_MODE_FLASH);
 	}
 	fled->pdata->led.pre_fled = false;
 
@@ -437,7 +511,7 @@ EXPORT_SYMBOL_GPL(sm5714_fled_mode_ctrl);
  *  For camera_class device file control (Torch-LED)
  */
 
-int get_brightness_index(int store_value)
+static int get_brightness_index(int store_value)
 {
 	if (store_value <= 1001) {
 		return 0;
@@ -490,7 +564,6 @@ static ssize_t sm5714_rear_flash_store(struct device *dev, struct device_attribu
 		if (fled->flash_on_cnt == 0) {
 			sm5714_fled_check_vbus(fled);
 			muic_check_fled_state(1, FLED_MODE_FLASH);
-			sm5714_usbpd_check_fled_state(1, FLED_MODE_FLASH);
 			fled_set_enable_push_event(SM5714_CHARGER_OP_EVENT_FLASH);
 		}
 		sm5714_fled_control(FLED_MODE_FLASH);
@@ -533,7 +606,6 @@ static ssize_t sm5714_rear_flash_store(struct device *dev, struct device_attribu
 		if (fled->torch_on_cnt == 0) {
 			sm5714_fled_check_vbus(fled);
 			muic_check_fled_state(1, FLED_MODE_TORCH);
-			sm5714_usbpd_check_fled_state(1, FLED_MODE_TORCH);
 			fled_set_enable_push_event(SM5714_CHARGER_OP_EVENT_TORCH);
 		}
 		sm5714_fled_control(FLED_MODE_TORCH);
@@ -650,6 +722,7 @@ static int sm5714_fled_probe(struct platform_device *pdev)
 	}
 	fled->dev = &pdev->dev;
 	fled->i2c = sm5714->charger;
+	g_sm5714_mfd = sm5714;
 
 	fled->pdata = devm_kzalloc(&pdev->dev, sizeof(sm5714_fled_platform_data), GFP_KERNEL);
 	if (unlikely(!fled->pdata)) {

@@ -202,3 +202,26 @@ dma_addr_t exynos_iovmm_map_userptr(struct device *dev, unsigned long vaddr,
 void exynos_iovmm_unmap_userptr(struct device *dev, dma_addr_t iova)
 {
 }
+
+/*
+ * Debug helper used by the camera/GDC/scaler watchdog paths. The downstream
+ * SysMMU implementation walked the private page table; with DMA-IOMMU the
+ * equivalent diagnostic is the attached domain. Report the real domain state
+ * instead of pretending we have a downstream SysMMU register dump.
+ */
+void exynos_sysmmu_show_status(struct device *dev)
+{
+	struct iommu_domain *domain;
+
+	if (!dev)
+		return;
+
+	domain = iommu_get_domain_for_dev(dev);
+	if (!domain) {
+		dev_warn(dev, "iovmm: no IOMMU domain attached\n");
+		return;
+	}
+
+	dev_info(dev, "iovmm: IOMMU domain attached (type=%d)\n", domain->type);
+}
+EXPORT_SYMBOL_GPL(exynos_sysmmu_show_status);
