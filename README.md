@@ -317,6 +317,29 @@ Saídas esperadas:
 
 O workflow `.github/workflows/build-a12s.yml` gera o ZIP AnyKernel3. Para incluir `odin.tar`, selecione `odin.tar` ou `both` e informe em `boot_image_path` um `boot.img` completo, compatível e já atualizado com este kernel. O arquivo Odin contém esse `boot.img` como membro `boot.img`; o kernel compilado (`Image.gz`) não substitui a imagem de boot, pois não inclui ramdisk.
 
+### Limitação do ZIP AnyKernel3 — DTB/DTBO e módulos
+
+O ZIP AnyKernel3 gerado por `tools/pack_anykernel.sh` **instala apenas o kernel**: o
+`anykernel.sh` chama `split_boot`, substitui `Image.gz` e roda `flash_boot`. Embora o
+ZIP contenha `exynos850-a12s.dtb`, `dtb/exynos850-a12s.dtb` e os dois `.dtbo`, o script
+não os grava em partição nenhuma. Da mesma forma, `do.modules=0` — os 356 módulos
+compilados ficam apenas no artefato separado `a12s-modules.tar.gz`.
+
+Consequências práticas:
+
+- Mudanças de device tree (por exemplo o perfil first-boot que desativa
+  `contexthub_0` e `scsc_wifibt` por falta de firmware) **não entram em vigor** ao
+  flashar somente o ZIP. O aparelho continua com o DTB/DTBO já existente.
+- Drivers built-in (`=y`) não dependem do ZIP: SCSC, CPIF/SHMEM, NANOHUB,
+  SEC_VIBRATOR e display estão no kernel. Já `fingerprint.ko` é módulo e não é
+  instalado pelo ZIP.
+
+Para aplicar alterações de DTB/DTBO, use o caminho Odin (`build_tar.sh`, que empacota
+o DTBO com `avbtool`), ou flashes explícitos das partições corretas — **não** assuma
+que o ZIP AnyKernel cobre isso. Antes de escrever em qualquer partição `dtb`/`dtbo`,
+confirme o nome exato no SM-A127F; um partition name errado pode deixar o aparelho
+sem boot.
+
 Para gerar apenas os pacotes AnyKernel3 (após compilar):
 
 ```bash
