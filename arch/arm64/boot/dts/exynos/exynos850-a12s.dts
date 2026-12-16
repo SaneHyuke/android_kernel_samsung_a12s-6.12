@@ -1283,3 +1283,22 @@ cable-info {
 	};
 };
 };
+
+/*
+ * First-boot profile
+ *
+ * These two blocks need firmware/userspace that is not shipped in this tree:
+ *   - contexthub_0: SHUB image (os.checked.bin / shub_nacho_a12s.bin)
+ *   - scsc_wifibt:  SCSC firmware in /vendor/etc/wifi + WLBT stack
+ *
+ * Keeping them disabled avoids a probe failure during early boot. Remove the
+ * two status lines below only after the corresponding firmware is staged and
+ * a hardware run on SM-A127F has validated the driver.
+ */
+&contexthub_0 {
+	status = "disabled";
+};
+
+&scsc_wifibt {
+	status = "disabled";
+};
