@@ -43,6 +43,47 @@ struct cp_reserved_mem {
 static int _rmem_count;
 static struct cp_reserved_mem _cp_rmem[MAX_CP_RMEM];
 
+#if defined(MODULE)
+/* On 6.12, RESERVEDMEM_OF_DECLARE callbacks only run for built-in users.
+ * Resolve the regions from the device's "memory-region" phandles at probe
+ * time when this driver is a module.
+ */
+static int cp_rmem_setup_latecall(struct platform_device *pdev)
+{
+	struct device_node *np;
+	struct reserved_mem *rmem;
+	u32 rmem_index = 0;
+	int i;
+
+	for (i = 0; i < MAX_CP_RMEM; i++) {
+		np = of_parse_phandle(pdev->dev.of_node, "memory-region", i);
+		if (!np)
+			break;
+
+		mif_dt_read_u32_noerr(np, "rmem_index", rmem_index);
+
+		rmem = of_reserved_mem_lookup(np);
+		if (!rmem) {
+			mif_err("of_reserved_mem_lookup() failed for %pOFn\n", np);
+			of_node_put(np);
+			break;
+		}
+		of_node_put(np);
+
+		_cp_rmem[i].index = rmem_index;
+		_cp_rmem[i].name = (char *)rmem->name;
+		_cp_rmem[i].p_base = rmem->base;
+		_cp_rmem[i].size = rmem->size;
+		_rmem_count++;
+
+		mif_info("rmem %d %s 0x%08lx 0x%08x\n",
+				_cp_rmem[i].index, _cp_rmem[i].name,
+				_cp_rmem[i].p_base, _cp_rmem[i].size);
+	}
+
+	return 0;
+}
+#else
 static int __init cp_rmem_setup(struct reserved_mem *rmem)
 {
 	const __be32 *prop;
@@ -73,6 +114,7 @@ static int __init cp_rmem_setup(struct reserved_mem *rmem)
 	return 0;
 }
 RESERVEDMEM_OF_DECLARE(modem_if, "exynos,modem_if", cp_rmem_setup);
+#endif /* MODULE */
 
 /*
  * Shared memory
@@ -304,28 +346,34 @@ int cp_shmem_get_mem_map_on_cp_flag(u32 cp_num)
 }
 EXPORT_SYMBOL(cp_shmem_get_mem_map_on_cp_flag);
 
-static struct page *nc_region_pages[SZ_64K];
 void __iomem *cp_shmem_get_nc_region(unsigned long base, u32 size)
 {
-	int i;
-	unsigned int num_pages = (size >> PAGE_SHIFT);
+	unsigned int num_pages = (unsigned int)DIV_ROUND_UP(size, PAGE_SIZE);
 	pgprot_t prot = pgprot_writecombine(PAGE_KERNEL);
+	struct page **pages;
 	void *v_addr;
+	unsigned int i;
 
 	if (!base)
 		return NULL;
 
-	if (size > (num_pages << PAGE_SHIFT))
-		num_pages++;
+	/* A static array here overflows for large regions and is not safe
+	 * when more than one region is mapped concurrently.
+	 */
+	pages = kvcalloc(num_pages, sizeof(*pages), GFP_KERNEL);
+	if (!pages)
+		return NULL;
 
 	for (i = 0; i < num_pages; i++) {
-		nc_region_pages[i] = phys_to_page(base);
+		pages[i] = phys_to_page(base);
 		base += PAGE_SIZE;
 	}
 
-	v_addr = vmap(nc_region_pages, num_pages, VM_MAP, prot);
-	if (v_addr == NULL)
+	v_addr = vmap(pages, num_pages, VM_MAP, prot);
+	if (!v_addr)
 		mif_err("%s: Failed to vmap pages\n", __func__);
+
+	kvfree(pages);
 
 	return (void __iomem *)v_addr;
 }
@@ -387,6 +435,16 @@ static int cp_shmem_probe(struct platform_device *pdev)
 	bool log_cpmem = true;
 
 	mif_info("+++\n");
+
+#if defined(MODULE)
+	if (!_rmem_count) {
+		ret = cp_rmem_setup_latecall(pdev);
+		if (ret) {
+			mif_err("cp_rmem_setup_latecall() error:%d\n", ret);
+			return ret;
+		}
+	}
+#endif
 
 	ret = cp_shmem_setup(dev);
 	if (ret) {
