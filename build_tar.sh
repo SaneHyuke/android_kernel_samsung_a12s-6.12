@@ -27,6 +27,10 @@ IN_DTBO_00="${SOURCE_DIR}/dtbs/a12s_eur_open_w00_r00.dtbo"
 IN_DTBO_01="${SOURCE_DIR}/dtbs/a12s_eur_open_w00_r01.dtbo"
 IN_DTB="${SOURCE_DIR}/dtbs/exynos850-a12s.dtb"
 
+[[ -s "${IN_DTBO_00}" ]] || IN_DTBO_00="${ROOT_DIR}/arch/arm64/boot/dts/samsung/a12s/a12s_eur_open_w00_r00.dtbo"
+[[ -s "${IN_DTBO_01}" ]] || IN_DTBO_01="${ROOT_DIR}/arch/arm64/boot/dts/samsung/a12s/a12s_eur_open_w00_r01.dtbo"
+[[ -s "${IN_DTB}" ]] || IN_DTB="${ROOT_DIR}/arch/arm64/boot/dts/exynos/exynos850-a12s.dtb"
+
 OUT_DIR="${ROOT_DIR}/out"
 OUT_RAMDISK_DIR="${OUT_DIR}/ramdisk"
 OUT_RAMDISK="${OUT_DIR}/ramdisk.cpio"
@@ -34,6 +38,11 @@ OUT_BOOTIMG="${OUT_DIR}/boot.img"
 OUT_DTBIMAGE="${OUT_DIR}/dtb.img"
 OUT_DTBOIMG="${OUT_DIR}/dtbo.img"
 OUT_KERNEL="${SOURCE_DIR}/kernel/Image.gz"
+[[ -s "${OUT_KERNEL}" ]] || OUT_KERNEL="${ROOT_DIR}/arch/arm64/boot/Image.gz"
+
+for req in "${OUT_KERNEL}" "${IN_DTB}" "${IN_DTBO_00}" "${IN_DTBO_01}"; do
+    test -s "${req}" || { echo "ERROR: missing build artifact: ${req}" >&2; exit 1; }
+done
 
 BOOT_PART_SIZE=46137344
 DTBO_PART_SIZE=8388608
@@ -87,7 +96,7 @@ python3 "${MKBOOTIMG}" --header_version 2 \
     --base 0x10000000 --kernel_offset 0x00008000 --ramdisk_offset 0x01000000 \
     --tags_offset 0x00000100 --dtb_offset 0x00000000 --pagesize 2048 \
     --board SRPUE06B013 \
-    --cmdline "androidboot.hardware=s5e3830 androidboot.selinux=enforce loop.max_part=7" \
+    --cmdline "androidboot.hardware=s5e3830 androidboot.selinux=enforce androidboot.boot_devices=12100000.mmc,soc@0/12100000.mmc,12100000.dwmmc0 loop.max_part=7" \
     --os_version 16.0.0 --os_patch_level 2026-12 \
     --output "${OUT_BOOTIMG}"
 

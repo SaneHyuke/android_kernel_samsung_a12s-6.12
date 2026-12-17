@@ -51,4 +51,5 @@ else
 fi
 
 flash_boot;
+flash_generic dtbo;
 ## end boot install

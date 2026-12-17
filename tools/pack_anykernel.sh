@@ -59,13 +59,32 @@ if [[ "$(basename "$KERNEL_IMAGE")" != "Image.gz" && "$(basename "$KERNEL_IMAGE"
   cp -f "$KERNEL_IMAGE" "$TMP_DIR/Image.gz"
 fi
 
+MKDTBOIMG="$ROOT_DIR/scripts/mkdtboimg.py"
+DTBO_R00="$ROOT_DIR/arch/arm64/boot/dts/samsung/a12s/a12s_eur_open_w00_r00.dtbo"
+DTBO_R01="$ROOT_DIR/arch/arm64/boot/dts/samsung/a12s/a12s_eur_open_w00_r01.dtbo"
+
 if [[ -f "$DTB_IMAGE" ]]; then
   mkdir -p "$TMP_DIR/dtb"
   cp -f "$DTB_IMAGE" "$TMP_DIR/dtb/$(basename "$DTB_IMAGE")"
   cp -f "$DTB_IMAGE" "$TMP_DIR/$(basename "$DTB_IMAGE")"
-  echo "DTB incluído: $(basename "$DTB_IMAGE")"
+  if command -v python3 >/dev/null 2>&1 && [[ -f "$MKDTBOIMG" ]]; then
+    python3 "$MKDTBOIMG" create "$TMP_DIR/dtb.img" --page_size=2048 --version=0 \
+      "$DTB_IMAGE" --id=0 --rev=0 --custom0=0x0 --custom1=0xff
+    cp -f "$TMP_DIR/dtb.img" "$TMP_DIR/dtb/dtb.img"
+    echo "DTB (mkdtboimg) incluído: dtb.img"
+  else
+    cp -f "$DTB_IMAGE" "$TMP_DIR/dtb.img"
+    echo "DTB incluído: $(basename "$DTB_IMAGE")"
+  fi
 else
   echo "Aviso: DTB não encontrado ($DTB_IMAGE), pacote será gerado sem DTB." >&2
+fi
+
+if command -v python3 >/dev/null 2>&1 && [[ -f "$MKDTBOIMG" && -f "$DTBO_R00" && -f "$DTBO_R01" ]]; then
+  python3 "$MKDTBOIMG" create "$TMP_DIR/dtbo.img" --page_size=2048 --version=0 \
+    "$DTBO_R00" --id=0 --rev=0 --custom0=0x0 --custom1=0x0 \
+    "$DTBO_R01" --id=0 --rev=0 --custom0=0x1 --custom1=0x20
+  echo "DTBO incluído: dtbo.img"
 fi
 
 # Clean previous outputs

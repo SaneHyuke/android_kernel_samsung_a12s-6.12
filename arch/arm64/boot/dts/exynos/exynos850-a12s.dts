@@ -34,7 +34,32 @@
 
 	chosen {
 		stdout-path = &serial_0;
-		bootargs = "console=ttySAC0,115200n8 earlycon=exynos4210,0x13820000 rootwait lcdtype=0xaa240 androidboot.boot_devices=12100000.dwmmc0 firmware_class.path=/vendor/firmware";
+		bootargs = "console=ttySAC0,115200n8 earlycon=exynos4210,0x13820000 rootwait lcdtype=0xaa240 androidboot.boot_devices=12100000.mmc,soc@0/12100000.mmc,12100000.dwmmc0 firmware_class.path=/vendor/firmware";
+	};
+
+	firmware {
+		android {
+			compatible = "android,firmware";
+			vbmeta {
+				compatible = "android,vbmeta";
+				parts = "vbmeta,boot,system,vendor,product,odm,prism,optics,vbmeta_system,recovery,dtbo,keystorage";
+			};
+		};
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <1>;
+		ranges;
+
+		ramoops@f0000000 {
+			compatible = "ramoops";
+			reg = <0x0 0xf0000000 0x200000>;
+			record-size = <0x20000>;
+			console-size = <0x20000>;
+			ftrace-size = <0x100000>;
+			pmsg-size = <0x20000>;
+		};
 	};
 
 	reg_usb_dummy: regulator-usb-dummy {
@@ -613,7 +638,7 @@
 				regulator-initial-mode = <0x03>;
 			};
 
-			LDO11 {
+			vdd_ldo11: LDO11 {
 				regulator-name = "vdd_ldo11";
 				regulator-min-microvolt = <0x325aa0>;
 				regulator-max-microvolt = <0x337f98>;
@@ -1010,7 +1035,7 @@
 &usbdrd {
 	status = "okay";
 	vdd10-supply = <&reg_usb_dummy>;
-	vdd33-supply = <&reg_usb_dummy>;
+	vdd33-supply = <&vdd_ldo11>;
 };
 
 &usbdrd_dwc3 {
@@ -1019,6 +1044,8 @@
 
 &usbdrd_phy {
 	status = "okay";
+	vbus-supply = <&reg_usb_dummy>;
+	vbus-boost-supply = <&reg_usb_dummy>;
 };
 
 &watchdog_cl0 {
