@@ -1809,7 +1809,7 @@ CONFIG_PREVENT_FIRMWARE_BUILD=y
 CONFIG_FW_LOADER=y
 CONFIG_FW_LOADER_PAGED_BUF=y
 CONFIG_FW_LOADER_SYSFS=y
-CONFIG_EXTRA_FIRMWARE="tsp_ilitek/ili7807s_a12s.hex tsp_ilitek/ili9882_a12s.hex tsp_novatek/nt36525_a12s_csot.bin tsp_novatek/nt36525_a12s_dtc.bin tsp_novatek/nt36525_a12s_sharp.bin tsp_novatek/nt36525_a12s_mp_csot.bin tsp_novatek/nt36525_a12s_mp_dtc.bin tsp_novatek/nt36525_a12s_mp_sharp.bin tsp_synaptics/td4150_a12s_boe.bin tsp_synaptics/td4160_a12s_boe.bin tsp_synaptics/td4375_a12s_boe.bin"
+CONFIG_EXTRA_FIRMWARE="os.checked.bin sensorhub/shub_nacho_a12s.bin sensorhub/shub_nacho_bl.bin tsp_ilitek/ili7807s_a12s.hex tsp_ilitek/ili9882_a12s.hex tsp_novatek/nt36525_a12s_csot.bin tsp_novatek/nt36525_a12s_dtc.bin tsp_novatek/nt36525_a12s_sharp.bin tsp_novatek/nt36525_a12s_mp_csot.bin tsp_novatek/nt36525_a12s_mp_dtc.bin tsp_novatek/nt36525_a12s_mp_sharp.bin tsp_synaptics/td4150_a12s_boe.bin tsp_synaptics/td4160_a12s_boe.bin tsp_synaptics/td4375_a12s_boe.bin"
 CONFIG_EXTRA_FIRMWARE_DIR="firmware"
 CONFIG_FW_LOADER_USER_HELPER=y
 # CONFIG_FW_LOADER_USER_HELPER_FALLBACK is not set

@@ -1296,9 +1296,9 @@ cable-info {
  * a hardware run on SM-A127F has validated the driver.
  */
 &contexthub_0 {
-	status = "disabled";
+	status = "okay";
 };
 
 &scsc_wifibt {
-	status = "disabled";
+	status = "okay";
 };

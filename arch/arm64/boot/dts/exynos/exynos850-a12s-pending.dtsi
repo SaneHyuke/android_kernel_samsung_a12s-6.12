@@ -127,7 +127,7 @@
 	 */
 	modem-pending {
 		compatible = "samsung,exynos-cp";
-		status = "disabled";
+		status = "okay";
 		interrupt-parent = <&gic>;
 		interrupts = <GIC_SPI 190 IRQ_TYPE_LEVEL_HIGH>;
 		interrupt-names = "RESET_REQ";
@@ -499,7 +499,7 @@
 		memory-region = <&cp_rmem>;
 		cp_num = <0>;
 		use_mem_map_on_cp = <1>;
-		status = "disabled";
+		status = "okay";
 
 		regions {
 			cp {
