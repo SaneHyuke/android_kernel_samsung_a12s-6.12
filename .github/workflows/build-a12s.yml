@@ -60,7 +60,7 @@ jobs:
             bc bison flex build-essential libssl-dev libelf-dev \
             clang lld llvm \
             python3 dwarves rsync \
-            zip tar gzip cpio zstd curl
+            zip tar gzip cpio zstd curl lz4
 
       - name: Prepare toolchains (AOSP clang)
         env:
@@ -82,104 +82,135 @@ jobs:
             echo "AOSP clang não obtida; o build vai usar o clang do sistema (PATH)"
           fi
 
-      - name: Build kernel
+      - name: Build (Image.gz + DTB + DTBOs + modules) [${{ matrix.variant }}]
         env:
-          JOBS: ${{ github.run_attempt && 4 || 4 }}
+          CLANG_DIR: ${{ github.workspace }}/../toolchains/clang/host/linux-x86/clang-r614150
+          TOOLCHAINS_DIR: ${{ github.workspace }}/../toolchains
+          JOBS: "4"
+          VARIANT: ${{ matrix.variant }}
         run: |
-          chmod +x build_kernel.sh tools/pack_anykernel.sh
-          ./build_kernel.sh
+          chmod +x ./build_kernel.sh
+          ./build_kernel.sh --${{ matrix.variant }}
 
-      - name: Package for Odin
-        if: ${{ inputs.package_format == 'odin.tar' || inputs.package_format == 'both' }}
-        shell: bash
-        env:
-          BOOT_IMAGE_PATH: ${{ inputs.boot_image_path }}
+      - name: Package AnyKernel3 (recovery flashable)
+        if: ${{ inputs.package_format == 'zip' || inputs.package_format == 'both' }}
         run: |
-          test -s "$BOOT_IMAGE_PATH" || {
-            echo "boot.img atualizado não encontrado em '$BOOT_IMAGE_PATH'. Odin exige uma imagem boot completa, já contendo este kernel; Image.gz não pode ser usada como substituta." >&2
+          chmod +x ./tools/pack_anykernel.sh
+          ./tools/pack_anykernel.sh --kernel arch/arm64/boot/Image.gz --dtb arch/arm64/boot/dts/exynos/exynos850-a12s.dtb --out out/a12s_${{ matrix.variant }} --variant ${{ matrix.variant }}
+
+      - name: Build Odin AP package (tar) [${{ matrix.variant }}]
+        if: ${{ inputs.package_format == 'odin.tar' || inputs.package_format == 'both' }}
+        env:
+          GITHEAD: ${{ github.sha }}
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -euo pipefail
+          BOOT_IMG="${{ inputs.boot_image_path }}"
+          if [ ! -f "$BOOT_IMG" ]; then
+            echo "::error file=$BOOT_IMG::boot.img não encontrado. O pacote Odin precisa de um boot.img já atualizado (Image.gz + dtb do A12s). Passe 'boot_image_path' ou faça o repack e envie o boot.img."
             exit 1
-          }
-          mkdir -p out/a12s/odin
-          cp "$BOOT_IMAGE_PATH" out/a12s/odin/boot.img
-          tar --format=ustar -C out/a12s/odin -cf out/a12s/odin.tar boot.img
-          tar -tf out/a12s/odin.tar | grep -Fxq boot.img
+          fi
+          mkdir -p sources/kernel sources/dtbs sources/ramdisk
+          cp -f arch/arm64/boot/Image.gz sources/kernel/Image.gz
+          cp -f arch/arm64/boot/dts/exynos/exynos850-a12s.dtb sources/dtbs/exynos850-a12s.dtb
+          # DTBOs gerados pelo build do kernel (originais do A12s)
+          cp -f arch/arm64/boot/dts/samsung/a12s/a12s_eur_open_w00_r00.dtbo sources/dtbs/a12s_eur_open_w00_r00.dtbo
+          cp -f arch/arm64/boot/dts/samsung/a12s/a12s_eur_open_w00_r01.dtbo sources/dtbs/a12s_eur_open_w00_r01.dtbo
+          # ramdisk base (reusa o ramdisk do A12s; se não houver, extrai do boot.img informado)
+          if [ -d ramdisk ]; then
+            cp -a ramdisk/. sources/ramdisk/
+          else
+            echo "No ramdisk/ dir in repo; extracting ramdisk from $BOOT_IMG via magiskboot or lz4+cpio fallback"
+            if command -v magiskboot >/dev/null 2>&1; then
+              mkdir -p /tmp/_rb && cd /tmp/_rb && magiskboot unpack "$GITHUB_WORKSPACE/$BOOT_IMG" && cd "$GITHUB_WORKSPACE"
+              if [ -f /tmp/_rb/ramdisk.cpio ]; then
+                (cd sources/ramdisk && cpio -id < /tmp/_rb/ramdisk.cpio)
+              fi
+            else
+              echo "::error::ramdisk/ não existe no repo e magiskboot indisponível. Adicione um ramdisk/ ou forneça magiskboot."
+              exit 1
+            fi
+          fi
+          GITHEAD="$(echo "${GITHEAD}" | cut -c1-7)" OUT_DIR="$GITHUB_WORKSPACE/out/a12s_${{ matrix.variant }}" bash ./build_tar.sh --${{ matrix.variant }}
 
       - name: Select package artifacts
         id: pkg
         shell: bash
         run: |
+          set -euo pipefail
           FORMAT="${{ inputs.package_format }}"
-          OUT="out/a12s"
+          VARIANT="${{ matrix.variant }}"
+          OUT="out/a12s_${VARIANT}"
           FILES=""
-          case "$FORMAT" in
-            zip)
-              FILES="$OUT/IKARIOS-A12s-AnyKernel3.zip"
-              ;;
-            tar.gz)
-              FILES="$OUT/IKARIOS-A12s-AnyKernel3.tar.gz"
-              ;;
-            both)
-              FILES="$OUT/IKARIOS-A12s-AnyKernel3.zip"$'\n'"$OUT/IKARIOS-A12s-AnyKernel3.tar.gz"
-              ;;
-            *)
-              echo "Formato inválido: $FORMAT" >&2
+          add() { FILES+="$1"$'\n'; }
+
+          # AnyKernel packages (build_kernel.sh always produces them when zip is installed)
+          if [[ "$FORMAT" == "zip" || "$FORMAT" == "both" ]]; then
+            add "$OUT/IKARIOS-A12s-AnyKernel3-${VARIANT}.zip"
+            add "$OUT/IKARIOS-A12s-AnyKernel3-${VARIANT}.tar.gz"
+          fi
+
+          # Odin AP tar
+          if [[ "$FORMAT" == "odin.tar" || "$FORMAT" == "both" ]]; then
+            shopt -s nullglob
+            tars=("$OUT"/AP-IKARIOS-A12s-*.tar)
+            if [[ ${#tars[@]} -eq 0 ]]; then
+              echo "::error::Nenhum pacote Odin encontrado em $OUT/AP-IKARIOS-A12s-*.tar"
               exit 1
-              ;;
-          esac
+            fi
+            for t in "${tars[@]}"; do add "$t"; done
+          fi
+
+          # Always include modules and raw images
+          add "$OUT/a12s-modules-${VARIANT}.tar.gz"
+          add "arch/arm64/boot/Image.gz"
+          add "arch/arm64/boot/dts/exynos/exynos850-a12s.dtb"
+          add "arch/arm64/boot/dts/samsung/a12s/a12s_eur_open_w00_r00.dtbo"
+          add "arch/arm64/boot/dts/samsung/a12s/a12s_eur_open_w00_r01.dtbo"
+
+          # Validate expected files exist
+          while IFS= read -r f; do
+            [[ -z "$f" ]] && continue
+            if [[ ! -s "$f" ]]; then
+              echo "::error file=$f::Artefato esperado não encontrado: $f"
+              exit 1
+            fi
+          done <<< "$FILES"
 
           echo "files<<EOF" >> "$GITHUB_OUTPUT"
           echo "$FILES" >> "$GITHUB_OUTPUT"
           echo "EOF" >> "$GITHUB_OUTPUT"
 
-          echo "format=$FORMAT" >> "$GITHUB_OUTPUT"
-
-          # AnyKernel ZIP is always generated by build_kernel.sh.
-          if [[ "$FORMAT" == zip || "$FORMAT" == both ]]; then
-            test -s "$OUT/IKARIOS-A12s-AnyKernel3.zip"
+      - name: Compute artifact names
+        id: meta
+        run: |
+          SHA="$(echo "${GITHUB_SHA}" | cut -c1-7)"
+          DATE="$(date +%Y%m%d)"
+          VARIANT="${{ matrix.variant }}"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "variant=$VARIANT" >> "$GITHUB_OUTPUT"
+          echo "name=IKARIOS-A12s-${VARIANT}-${{ inputs.package_format }}-${SHA}" >> "$GITHUB_OUTPUT"
+          if [ -n "${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || '' }}" ]; then
+            echo "tag=${{ inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=a12s-${DATE}-${SHA}" >> "$GITHUB_OUTPUT"
           fi
-
-          # Always include raw build outputs too
-          echo "images<<EOF" >> "$GITHUB_OUTPUT"
-          echo "arch/arm64/boot/Image.gz" >> "$GITHUB_OUTPUT"
-          echo "arch/arm64/boot/dts/exynos/exynos850-a12s.dtb" >> "$GITHUB_OUTPUT"
-          echo "arch/arm64/boot/dts/samsung/a12s/a12s_eur_open_w00_r00.dtbo" >> "$GITHUB_OUTPUT"
-          echo "arch/arm64/boot/dts/samsung/a12s/a12s_eur_open_w00_r01.dtbo" >> "$GITHUB_OUTPUT"
-          echo "out/a12s/a12s-modules.tar.gz" >> "$GITHUB_OUTPUT"
-          echo "EOF" >> "$GITHUB_OUTPUT"
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: IKARIOS-A12s-${{ inputs.package_format }}-${{ github.sha }}
-          path: |
-            ${{ steps.pkg.outputs.files }}
-            ${{ steps.pkg.outputs.images }}
+          name: ${{ steps.meta.outputs.name }}
           if-no-files-found: error
+          path: ${{ steps.pkg.outputs.files }}
 
-      - name: Compute release tag
-        id: rel
-        if: ${{ inputs.publish_release }}
-        shell: bash
-        run: |
-          TAG="${{ inputs.release_tag }}"
-          if [ -z "$TAG" ]; then
-            TAG="a12s-$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
-          fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-
-      - name: Publish GitHub Release
-        if: ${{ inputs.publish_release }}
+      - name: Publish Release
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.rel.outputs.tag }}
-          name: IKARIOS-A12s (${{ steps.rel.outputs.tag }})
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: IKARIOS A12s 6.12 ${{ steps.meta.outputs.tag }}
           draft: false
           prerelease: true
           generate_release_notes: true
-          files: |
-            ${{ steps.pkg.outputs.files }}
-            arch/arm64/boot/Image.gz
-            arch/arm64/boot/dts/exynos/exynos850-a12s.dtb
-            arch/arm64/boot/dts/samsung/a12s/a12s_eur_open_w00_r00.dtbo
-            arch/arm64/boot/dts/samsung/a12s/a12s_eur_open_w00_r01.dtbo
-            out/a12s/a12s-modules.tar.gz
+          fail_on_unmatched_files: false
+          files: ${{ steps.pkg.outputs.files }}
