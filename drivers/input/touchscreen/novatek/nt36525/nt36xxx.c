@@ -3193,6 +3193,23 @@ static int nvt_fb_notifier_callback(struct notifier_block *self, unsigned long e
 			nvt_ts_suspend(&ts->client->dev);
 		} else if (*blank == FB_BLANK_UNBLANK) {
 			input_info(true, &ts->client->dev, "event=%lu, *blank=%d\n", event, *blank);
+			/*
+			 * An unblank powers the panel on and pulses LCD reset,
+			 * which also resets the touch part of this TDDI and
+			 * drops the host-downloaded firmware. The first unblank
+			 * after boot can happen while touch still counts as on
+			 * (firmware loaded at probe), so resume would bail out
+			 * with "already resume" and leave touch dead until the
+			 * next screen off/on. Reload the firmware in that case.
+			 * (Adapted from M12 5.10 bringup fix.)
+			 */
+			if (ts->power_status == POWER_ON_STATUS) {
+				input_info(true, &ts->client->dev,
+					"%s: panel reset while touch on, reloading firmware\n",
+					__func__);
+				nvt_irq_enable(false);
+				ts->power_status = POWER_OFF_STATUS;
+			}
 			nvt_ts_early_resume(&ts->client->dev);
 			nvt_ts_resume(&ts->client->dev);
 		}
