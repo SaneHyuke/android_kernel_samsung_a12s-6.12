@@ -5,29 +5,46 @@
 #
 set -euo pipefail
 
-# clean stale output dir
-rm -rf out; mkdir -p out
+VARIANT="${VARIANT:-oneui}"
+for arg in "$@"; do
+    case "$arg" in
+        --oneui) VARIANT="oneui" ;;
+        --gsi)   VARIANT="gsi" ;;
+        --variant) shift; VARIANT="${1:-$VARIANT}" ;;
+        -h|--help)
+            echo "Uso: $0 [--oneui|--gsi] (env: VARIANT, OUT_DIR, SOURCE_DIR)"
+            exit 0
+            ;;
+        *) echo "Argumento desconhecido: $arg" >&2; exit 2 ;;
+    esac
+done
 
-echo "IKARIOS-A12s Kernel Cooker"
+OUT_DIR="${OUT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/out}"
+
+# clean stale output dir
+rm -rf "$OUT_DIR"; mkdir -p "$OUT_DIR"
+
+echo "IKARIOS-A12s Kernel Cooker (variant=${VARIANT})"
 echo ""
 
 GITHEAD=${GITHEAD:-$(git rev-parse --short HEAD 2>/dev/null || echo "local")}
 BUILD_DATE=${BUILD_DATE:-$(date +%Y%m%d_%H%M%S)}
 
 CODENAME="IKARIOS"
-FILENAME="AP-IKARIOS-A12s-${CODENAME}-6.12-${GITHEAD}-${BUILD_DATE}"
+FILENAME="AP-IKARIOS-A12s-${CODENAME}-6.12-${VARIANT}-${GITHEAD}-${BUILD_DATE}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SOURCE_DIR="${ROOT_DIR}/sources"
+SOURCE_DIR="${SOURCE_DIR:-${ROOT_DIR}/sources}"
 SCRIPTS_DIR="${ROOT_DIR}/scripts"
 RAMDISK_DIR="${SOURCE_DIR}/ramdisk"
 AVB_KEY="${SCRIPTS_DIR}/mkbootimg/gki/testdata/testkey_rsa4096.pem"
 
 IN_DTBO_00="${SOURCE_DIR}/dtbs/a12s_eur_open_w00_r00.dtbo"
 IN_DTBO_01="${SOURCE_DIR}/dtbs/a12s_eur_open_w00_r01.dtbo"
+# GSI: prefer a variant-specific dtbo image if provided, else fall back to stock DTBOs.
+# (Only stock A12s DTBOs exist in-tree today.)
+IN_DTBO_GSI="${SOURCE_DIR}/dtbs/dtbo_aosp.img"
 IN_DTB="${SOURCE_DIR}/dtbs/exynos850-a12s.dtb"
-
-OUT_DIR="${ROOT_DIR}/out"
 OUT_RAMDISK_DIR="${OUT_DIR}/ramdisk"
 OUT_RAMDISK="${OUT_DIR}/ramdisk.cpio"
 OUT_BOOTIMG="${OUT_DIR}/boot.img"
@@ -73,10 +90,14 @@ echo "- Creating ramdisk.cpio [gzip]"
 # build dtb.img and dtbo.img
 echo "- Creating dtb.img"
 python3 "${MKDTBOIMG}" create "${OUT_DTBIMAGE}" --page_size=2048 --version=0 "${IN_DTB}" --id=0 --rev=0 --custom0=0x0 --custom1=0xff
-echo "- Creating dtbo.img"
-python3 "${MKDTBOIMG}" create "${OUT_DTBOIMG}" --page_size=2048 --version=0 \
-    "${IN_DTBO_00}" --id=0 --rev=0 --custom0=0x0 --custom1=0x0 \
-    "${IN_DTBO_01}" --id=0 --rev=0 --custom0=0x1 --custom1=0x20
+echo "- Creating dtbo.img (variant=${VARIANT})"
+if [ "$VARIANT" = "gsi" ] && [ -f "$IN_DTBO_GSI" ]; then
+    cp -f "$IN_DTBO_GSI" "$OUT_DTBOIMG"
+else
+    python3 "${MKDTBOIMG}" create "${OUT_DTBOIMG}" --page_size=2048 --version=0 \
+        "${IN_DTBO_00}" --id=0 --rev=0 --custom0=0x0 --custom1=0x0 \
+        "${IN_DTBO_01}" --id=0 --rev=0 --custom0=0x1 --custom1=0x20
+fi
 
 echo "- Building boot.img"
 # build boot.img

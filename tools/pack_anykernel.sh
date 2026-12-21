@@ -9,14 +9,16 @@ set -Eeuo pipefail
 OUT_DIR="out/a12s"
 KERNEL_IMAGE=""
 DTB_IMAGE=""
+VARIANT="oneui"
 
 while (($# > 0)); do
   case "$1" in
     --kernel) KERNEL_IMAGE="$2"; shift 2 ;;
     --dtb) DTB_IMAGE="$2"; shift 2 ;;
     --out) OUT_DIR="$2"; shift 2 ;;
+    --variant) VARIANT="$2"; shift 2 ;;
     -h|--help)
-      echo "Uso: tools/pack_anykernel.sh [--kernel arch/arm64/boot/Image.gz] [--dtb arch/arm64/boot/dts/exynos/exynos850-a12s.dtb] [--out out/a12s]"
+      echo "Uso: tools/pack_anykernel.sh [--kernel arch/arm64/boot/Image.gz] [--dtb arch/arm64/boot/dts/exynos/exynos850-a12s.dtb] [--out out/a12s] [--variant oneui|gsi]"
       exit 0
       ;;
     *) echo "Argumento desconhecido: $1" >&2; exit 2 ;;
@@ -45,7 +47,7 @@ fi
 
 mkdir -p "$OUT_DIR"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
-NAME="IKARIOS-A12s-AnyKernel3"
+NAME="IKARIOS-A12s-AnyKernel3-${VARIANT}"
 ZIP_NAME="${NAME}.zip"
 TAR_NAME="${NAME}.tar.gz"
 

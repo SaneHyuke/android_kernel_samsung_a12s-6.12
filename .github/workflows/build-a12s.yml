@@ -12,6 +12,15 @@ on:
           - zip
           - odin.tar
           - both
+      variant:
+        description: 'Variante de build (oneui, gsi ou ambas)'
+        required: true
+        default: 'both'
+        type: choice
+        options:
+          - oneui
+          - gsi
+          - both
       boot_image_path:
         description: 'Caminho do boot.img já atualizado com este kernel (necessário para Odin)'
         required: false
@@ -33,8 +42,12 @@ permissions:
 
 jobs:
   build:
-    name: Build (A12s / SM-A127F)
+    name: Build (A12s / SM-A127F / ${{ matrix.variant }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON((github.event_name == 'workflow_dispatch' && inputs.variant == 'both') && '["oneui","gsi"]' || (github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.variant)) || '["oneui","gsi"]') }}
 
     steps:
       - name: Checkout
