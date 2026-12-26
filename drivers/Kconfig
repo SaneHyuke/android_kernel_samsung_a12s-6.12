@@ -256,4 +256,11 @@ source "drivers/vibrator/common/Kconfig"
 
 source "drivers/sensors/Kconfig"
 
+source "drivers/kperfmon/Kconfig"
+source "drivers/uh/Kconfig"
+source "drivers/sensorhub/Kconfig"
+source "drivers/sensorhub/debug/Kconfig"
+source "drivers/sensorhub/sensorhub/Kconfig"
+source "drivers/sensorhub/sensor/Kconfig"
+source "drivers/sensorhub/vendor/Kconfig"
 endmenu
