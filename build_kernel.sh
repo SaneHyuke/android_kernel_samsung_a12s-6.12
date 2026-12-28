@@ -5,18 +5,15 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
-VARIANT="${VARIANT:-oneui}"
 CLEAN=0
 for arg in "$@"; do
     case "$arg" in
         --clean) CLEAN=1 ;;
-        --oneui) VARIANT="oneui" ;;
-        --gsi)   VARIANT="gsi" ;;
         -h|--help)
-            echo "Uso: $0 [--clean] [--oneui|--gsi]"
+            echo "Uso: $0 [--clean]"
             exit 0
             ;;
-        *) echo "Argumento desconhecido: $arg" >&2; echo "Uso: $0 [--clean] [--oneui|--gsi]" >&2; exit 2 ;;
+        *) echo "Argumento desconhecido: $arg" >&2; echo "Uso: $0 [--clean]" >&2; exit 2 ;;
     esac
 done
 
@@ -102,9 +99,9 @@ for tool in clang ld.lld llvm-ar llvm-nm make depmod tar gzip; do
     }
 done
 
-OUT_DIR="$ROOT/out/a12s_${VARIANT}"
+OUT_DIR="$ROOT/out/a12s"
 MODULES_INSTALL_DIR="$OUT_DIR/modules"
-MODULES_ARCHIVE="$OUT_DIR/a12s-modules-${VARIANT}.tar.gz"
+MODULES_ARCHIVE="$OUT_DIR/a12s-modules.tar.gz"
 
 if [ "$CLEAN" -eq 1 ]; then
     echo "==> Limpando $OUT_DIR"
@@ -114,10 +111,10 @@ fi
 MAKE_FLAGS=(
     ARCH=arm64
     LLVM=1
-    LOCALVERSION="-IKARIOS-${VARIANT}"
+    LOCALVERSION="-IKARIOS"
 )
 
-echo "==> IKARIOS A12s build: variant=${VARIANT} out=${OUT_DIR}"
+echo "==> IKARIOS A12s build: out=${OUT_DIR}"
 mkdir -p "$OUT_DIR"
 make "${MAKE_FLAGS[@]}" exynos850_a12s_defconfig
 make "${MAKE_FLAGS[@]}" -j"$JOBS" Image.gz exynos/exynos850-a12s.dtb modules
@@ -129,20 +126,9 @@ if [ -z "$DTC_BIN" ] || [ ! -x "$DTC_BIN" ]; then
     exit 1
 fi
 echo "Using dtc: $DTC_BIN"
-# DTBO selection: prefer variant-specific sources (*_${VARIANT}.dtso) when present,
-# otherwise use the stock/OneUI A12s overlays (only ones in-tree today).
-DTBO_SOURCES=()
+# DTBOs originais do A12s (overlays precisam de dtc com -@)
 for dtso in a12s_eur_open_w00_r00 a12s_eur_open_w00_r01; do
     src="arch/arm64/boot/dts/samsung/a12s/${dtso}.dtso"
-    variant_src="arch/arm64/boot/dts/samsung/a12s/${dtso}_${VARIANT}.dtso"
-    if [ "$VARIANT" = "gsi" ] && [ -f "$variant_src" ]; then
-        src="$variant_src"
-    fi
-    DTBO_SOURCES+=("$dtso|$src")
-done
-for entry in "${DTBO_SOURCES[@]}"; do
-    dtso="${entry%%|*}"
-    src="${entry#*|}"
     echo "  DTBO: $dtso <= $src"
     "$DTC_BIN" ${DTC_FLAGS} -I dts -O dtb \
         -o "arch/arm64/boot/dts/samsung/a12s/${dtso}.dtbo" \
@@ -178,14 +164,5 @@ for artifact in "${ARTIFACTS[@]}"; do
     }
 done
 
-# Package AnyKernel3 (zip + tar.gz)
-AK_OUT_DIR="$OUT_DIR"
-if command -v zip >/dev/null 2>&1; then
-    "$ROOT/tools/pack_anykernel.sh" --kernel "$ROOT/arch/arm64/boot/Image.gz" --dtb "$ROOT/arch/arm64/boot/dts/exynos/exynos850-a12s.dtb" --out "$AK_OUT_DIR" --variant "$VARIANT"
-else
-    echo "WARN: 'zip' not found; skipping AnyKernel3 zip/tar packaging." >&2
-    echo "Install zip and run: tools/pack_anykernel.sh --out $AK_OUT_DIR --variant $VARIANT" >&2
-fi
-
-echo "Build complete (variant=$VARIANT):"
-ls -lh "${ARTIFACTS[@]}" "${DTBO_ARTIFACTS[@]}" "$AK_OUT_DIR"/IKARIOS-A12s-AnyKernel3-${VARIANT}.zip "$AK_OUT_DIR"/IKARIOS-A12s-AnyKernel3-${VARIANT}.tar.gz 2>/dev/null || true
+echo "Build complete:"
+ls -lh "${ARTIFACTS[@]}" "${DTBO_ARTIFACTS[@]}" 2>/dev/null || true

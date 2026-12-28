@@ -78,22 +78,6 @@ jobs:
         cp arch/arm64/boot/dts/samsung/a12s/a12s_eur_open_w00_r00.dtbo sources/dtbs/a12s_eur_open_w00_r00.dtbo
         cp arch/arm64/boot/dts/samsung/a12s/a12s_eur_open_w00_r01.dtbo sources/dtbs/a12s_eur_open_w00_r01.dtbo
 
-    - name: Upload build log
-      if: always()
-      uses: actions/upload-artifact@v4
-      with:
-        name: build-log-${{ github.sha }}-${{ github.run_attempt }}
-        path: build.log
-        if-no-files-found: ignore
-
     - name: Cook Odin AP tar
       run: |
         bash build_tar.sh
-
-    - name: Upload Odin AP artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: IKARIOS-A12s-Odin-AP-${{ github.sha }}
-        path: |
-          out/*.tar
-        if-no-files-found: error
