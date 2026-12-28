@@ -185,3 +185,7 @@ sphinx_*/
 
 # Local LLVM toolchain (fetched by build_kernel.sh)
 /toolchains/
+
+# Python cache
+__pycache__/
+*.pyc
